@@ -1,6 +1,6 @@
 # Astra 原生音视频 API 线路检测器
 
-**检测一条 API 线路能否接通 GPT-6.3 Astra 的原生音视频：分别验证视频画面、视频内声音和独立音频。**
+**这是一款从客户端检测 GPT-6.3 Astra 视频理解能力的工具。** 它用一段 8 秒的随机短片，分别验证通过你填写的 API 线路，Astra 能否读出画面上的数字、听清视频里说的另一组数字。独立音频可另测。
 
 Windows x64 · 中文界面和命令行 · 解压即用 · 无需聊天客户端、插件、FFmpeg 或语音包
 
@@ -12,9 +12,15 @@ Windows x64 · 中文界面和命令行 · 解压即用 · 无需聊天客户端
 
 ![启动后的中文界面：本机自检通过，三个远端项目仍未测试](docs/desktop.png)
 
-## 适用范围
+## 检测的是哪种视频理解方式？
 
-GPT-6.3 Astra 本身支持原生音视频；检测器验证的是**你填入的 API 线路能否把这些能力端到端接通**，不是测试 Astra 是否具备这些能力。截至 2026-12-20，OpenAI 的 [Responses 视频指南](https://developers.openai.com/api/docs/guides/tools-video-understanding.md)和[音频指南](https://developers.openai.com/api/docs/guides/audio-understanding.md)都注明目前只有 GPT-6.3 Astra 支持各自所述能力。[GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol.md)不支持音视频输入；[GPT Live 1.2](https://developers.openai.com/api/docs/models/gpt-live-1.2.md)的摄像头视频走另一个 Live API，不是这里检测的 Responses 视频文件工具。
+OpenAI 的 [Responses 视频理解指南](https://developers.openai.com/api/docs/guides/tools-video-understanding.md#read-video-in-your-app)介绍了两种方式：先上传视频，由服务端读取（`execution: "server"`）；或由客户端保留原片，按模型要求回传数据（`execution: "client"`）。**本工具只检测后者，检测器本身就是客户端。**
+
+短片在本机生成。Astra 通过 `video_read` 请求某个时段的画面或声音，检测器按需回传视频帧或音频片段，再对照实际回传范围和随机答案判定结果。**客户端读取不等于离线推理**：实测时，所选 API 服务会收到这些数据。
+
+结果只说明这条线路在本次样片上的表现。客户端检测未通过，不代表 Astra 本身不支持视频理解，也不能据此判断服务端上传方式是否可用。[独立音频](https://developers.openai.com/api/docs/guides/audio-understanding.md)走单独的请求，不能替代视频内声音的验证。
+
+截至 2026-12-20，OpenAI 的视频和音频指南都注明目前只有 GPT-6.3 Astra 支持各自所述能力。[GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol.md) 不支持音视频输入；[GPT Live 1.2](https://developers.openai.com/api/docs/models/gpt-live-1.2.md) 的摄像头视频走另一个 Live API，不在检测范围内。
 
 ## 三分钟上手
 
