@@ -56,7 +56,7 @@ jobs:
             }
             & C:\probe\AstraProbe.Cli.exe self-test
             exit $LASTEXITCODE
-            '@
+          '@
             $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($check))
             docker run --rm --network none --volume "${temp}:C:\probe:ro" $image powershell.exe -NoProfile -EncodedCommand $encoded
             if ($LASTEXITCODE -ne 0) { throw 'No-SDK Windows runtime smoke test failed.' }
