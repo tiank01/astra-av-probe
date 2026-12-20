@@ -42,6 +42,24 @@ jobs:
             } finally {
               Pop-Location
             }
+
+            # A fresh Windows runtime, no host tools, SDK, speech pack, API
+            # credential or network. Mount only the extracted public archive.
+            $image = 'mcr.microsoft.com/dotnet/framework/runtime:4.8-windowsservercore-ltsc2022'
+            $check = @'
+            $ErrorActionPreference = 'Stop'
+            if (Get-Command dotnet,msbuild,python,node,dsh,ffmpeg -ErrorAction SilentlyContinue) { throw 'Unexpected tooling' }
+            if (Test-Path 'C:\Program Files\dotnet\sdk') { throw 'Unexpected SDK' }
+            foreach ($root in @('Speech','Speech_OneCore')) {
+              $voices = Get-ChildItem "HKLM:\SOFTWARE\Microsoft\$root\Voices\Tokens" -ErrorAction SilentlyContinue
+              if ($voices.PSChildName -match 'zh[-_]?CN|Chinese') { throw 'Unexpected Chinese speech pack' }
+            }
+            & C:\probe\AstraProbe.Cli.exe self-test
+            exit $LASTEXITCODE
+            '@
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($check))
+            docker run --rm --network none --volume "${temp}:C:\probe:ro" $image powershell.exe -NoProfile -EncodedCommand $encoded
+            if ($LASTEXITCODE -ne 0) { throw 'No-SDK Windows runtime smoke test failed.' }
           } finally {
             Remove-Item -LiteralPath $temp -Recurse -Force
           }
