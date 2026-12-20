@@ -1,6 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Astra 原生音视频能力检测器" Width="1056" Height="756"
+        Title="Astra 原生音视频 API 线路检测器" Width="1056" Height="756"
         MinWidth="610" MinHeight="470" WindowStartupLocation="CenterScreen"
         FontFamily="Microsoft YaHei UI, Microsoft YaHei, Segoe UI" FontSize="14"
         Foreground="#182945" Background="#F1F5FB" UseLayoutRounding="True"
@@ -97,7 +97,7 @@
       <Setter Property="FontSize" Value="15"/>
     </Style>
     <Style x:Key="Row" TargetType="Border">
-      <Setter Property="Padding" Value="0,18"/>
+      <Setter Property="Padding" Value="0,12"/>
       <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
       <Setter Property="BorderThickness" Value="0,0,0,1"/>
     </Style>
@@ -164,12 +164,12 @@
         </Border>
         <StackPanel VerticalAlignment="Center">
           <WrapPanel>
-            <TextBlock Text="Astra 原生音视频能力检测器" FontSize="23" FontWeight="Bold"/>
+            <TextBlock Text="Astra 原生音视频 API 线路检测器" FontSize="23" FontWeight="Bold" TextWrapping="Wrap"/>
             <Border Background="#E0E8F7" CornerRadius="5" Padding="7,3" Margin="10,1,0,0" VerticalAlignment="Center">
-              <TextBlock FontSize="12" Foreground="#475F87" Text="v0.2 公开预览版"/>
+              <TextBlock x:Name="VersionLabel" FontSize="12" Foreground="#475F87"/>
             </Border>
           </WrapPanel>
-          <TextBlock Style="{StaticResource Note}" Margin="0,4,12,0" Text="用随机合成素材，分别核对原生调用和识别结果。"/>
+          <TextBlock x:Name="Introduction" Style="{StaticResource Note}" Margin="0,4,12,0" Text="Astra 原生支持音视频。这里检测当前 API 线路能否接通这些能力。"/>
         </StackPanel>
       </DockPanel>
       <Grid Grid.Row="1" x:Name="Columns">
@@ -183,16 +183,16 @@
         </Grid.RowDefinitions>
         <Border x:Name="SetupCard" Style="{StaticResource Card}" Margin="0,0,10,0">
           <DockPanel LastChildFill="True">
-            <StackPanel DockPanel.Dock="Bottom" Margin="0,22,0,0">
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
               <TextBlock x:Name="FormError" Foreground="#B02F39" TextWrapping="Wrap" Margin="0,0,0,10"
                          Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
               <Button x:Name="Start" IsEnabled="False" Style="{StaticResource Primary}" Height="46"
                       Content="开始检测" FontSize="16"/>
-              <TextBlock Style="{StaticResource Note}" HorizontalAlignment="Center" Margin="0,10,0,0"
+              <TextBlock x:Name="StartHint" Style="{StaticResource Note}" HorizontalAlignment="Center" Margin="0,10,0,0"
                          Text="联网前需确认，API 请求可能产生费用。"/>
             </StackPanel>
             <StackPanel x:Name="Fields" VerticalAlignment="Top">
-              <DockPanel Margin="0,0,0,20">
+              <DockPanel Margin="0,0,0,14">
                 <TextBlock Style="{StaticResource Note}" DockPanel.Dock="Right" VerticalAlignment="Center" Text="HTTPS  ·  Responses"/>
                 <TextBlock Style="{StaticResource Title}" Text="线路设置"/>
               </DockPanel>
@@ -214,20 +214,24 @@
                   </TextBlock.Style>
                 </TextBlock>
               </Grid>
-              <TextBlock Style="{StaticResource Note}" Margin="0,6,0,16" Text="可填接口根地址或完整的 /responses 地址。"/>
-              <TextBlock Text="模型 ID" FontWeight="SemiBold"/>
-              <TextBox x:Name="Model" Style="{StaticResource Field}" Text="gpt-6.3-astra" MaxLength="256" IsUndoEnabled="False"
+              <TextBlock x:Name="EndpointHint" Style="{StaticResource Note}" Margin="0,5,0,12" Text="可填接口根地址或完整的 /responses 地址。"/>
+              <TextBlock Text="模型 ID 或线路别名" FontWeight="SemiBold"/>
+              <TextBox x:Name="Model" Style="{StaticResource Field}" MaxLength="256" IsUndoEnabled="False"
                        AutomationProperties.Name="模型 ID" TabIndex="2"/>
-              <DockPanel Margin="0,17,0,0">
-                <TextBlock Style="{StaticResource Note}" DockPanel.Dock="Right" VerticalAlignment="Center" Text="仅本次使用，不保存"/>
-                <TextBlock Text="临时 API Key" FontWeight="SemiBold"/>
-              </DockPanel>
-              <PasswordBox x:Name="Key" Style="{StaticResource Field}" InputMethod.IsInputMethodEnabled="False"
-                           MaxLength="4096" AutomationProperties.Name="临时 API Key" TabIndex="3"/>
-              <Border Height="1" Background="{StaticResource Line}" Margin="0,21,0,17"/>
+              <TextBlock x:Name="ModelHint" Style="{StaticResource Note}" Margin="0,5,0,0" LineHeight="19"
+                         AutomationProperties.LiveSetting="Polite"/>
+              <StackPanel x:Name="Credentials" Margin="0,12,0,0">
+                <DockPanel>
+                  <TextBlock Style="{StaticResource Note}" DockPanel.Dock="Right" VerticalAlignment="Center" Text="仅本次使用，不保存"/>
+                  <TextBlock Text="临时 API Key" FontWeight="SemiBold"/>
+                </DockPanel>
+                <PasswordBox x:Name="Key" Style="{StaticResource Field}" InputMethod.IsInputMethodEnabled="False"
+                             MaxLength="4096" AutomationProperties.Name="临时 API Key" TabIndex="3"/>
+              </StackPanel>
+              <Border Height="1" Background="{StaticResource Line}" Margin="0,16,0,13"/>
               <CheckBox x:Name="Audio" Content="另测独立音频" IsChecked="True" VerticalContentAlignment="Center"
                         Padding="6,0,0,0" Cursor="Hand" Foreground="{StaticResource Ink}" TabIndex="4"/>
-              <Expander x:Name="Budget" Margin="0,16,0,0" Foreground="{StaticResource Ink}" TabIndex="5">
+              <Expander x:Name="Budget" Margin="0,12,0,0" Foreground="{StaticResource Ink}" TabIndex="5">
                 <Expander.Header>
                   <TextBlock x:Name="LimitLabel" Text="请求总上限：6 次" Margin="4,0,0,0"/>
                 </Expander.Header>
@@ -243,24 +247,30 @@
         <Border x:Name="ResultsCard" Grid.Column="1" Style="{StaticResource Card}" Margin="10,0,0,0">
           <DockPanel>
             <StackPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
-              <Button x:Name="Preview" Style="{StaticResource Button}" HorizontalAlignment="Right"
-                      IsEnabled="False" Content="预览并导出报告"/>
+              <WrapPanel HorizontalAlignment="Right">
+                <Button x:Name="Copy" Style="{StaticResource Button}" Margin="0,0,10,0" IsEnabled="False"
+                        Content="复制脱敏诊断" ToolTip="仅复制脱敏诊断，不含接口地址、模型 ID 或密钥。"/>
+                <Button x:Name="Preview" Style="{StaticResource Button}" IsEnabled="False" Content="预览并导出报告"/>
+              </WrapPanel>
               <TextBlock x:Name="ExportStatus" Style="{StaticResource Note}" Margin="0,6,0,0" Visibility="Collapsed"
                          HorizontalAlignment="Right" AutomationProperties.LiveSetting="Polite"/>
             </StackPanel>
             <StackPanel VerticalAlignment="Top">
-              <TextBlock x:Name="ResultTitle" Style="{StaticResource Title}" Text="检测结果"/>
-              <Border x:Name="Overview" Background="#EFF4FF" CornerRadius="10" Padding="18,16" Margin="0,19,0,3">
+              <TextBlock x:Name="ResultTitle" Style="{StaticResource Title}" Text="API 线路检测结果"/>
+              <Border x:Name="Overview" Background="#EFF4FF" CornerRadius="10" Padding="16,12" Margin="0,14,0,3">
                 <StackPanel>
                   <DockPanel>
                     <Path x:Name="Signal" DockPanel.Dock="Right" VerticalAlignment="Center" Stroke="#83A4ED"
                           Data="M0 10 V14 M6 8 V16 M12 4 V20 M18 8 V16 M24 10 V14 M30 7 V17 M36 0 V24 M42 5 V19 M48 9 V15 M54 10 V14 M60 5 V19 M66 9 V15 M72 11 V13"
                           StrokeThickness="2.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="12,0,0,0"/>
                     <TextBlock x:Name="State" Text="等待检测" Foreground="#2349AD" FontSize="16" FontWeight="SemiBold"
-                               VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
                   </DockPanel>
-                  <TextBlock x:Name="Summary" Margin="0,6,0,0" Style="{StaticResource Note}" LineHeight="21"
-                             Text="填写线路信息，确认后开始。离线自检不代表线路通过。"/>
+                  <ScrollViewer x:Name="SummaryScroll" Margin="0,6,0,0" MaxHeight="147" VerticalScrollBarVisibility="Auto"
+                                HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="请求结果与建议">
+                    <TextBlock x:Name="Summary" Style="{StaticResource Note}" LineHeight="21" Foreground="#334D76"
+                               Text="填写线路信息，确认后开始。离线自检只检查本机环境，不能证明 API 线路已接通。"/>
+                  </ScrollViewer>
                   <ProgressBar x:Name="Progress" IsIndeterminate="True" Height="4" Visibility="Collapsed"
                                Margin="0,13,0,0" BorderThickness="0" Foreground="{StaticResource Accent}" Background="#D0DEFE"/>
                 </StackPanel>
@@ -307,12 +317,15 @@
                   </StackPanel>
                 </DockPanel>
               </Border>
-              <Expander x:Name="Evidence" IsEnabled="False" Margin="0,19,0,0" Foreground="{StaticResource Ink}">
+              <Expander x:Name="Evidence" IsEnabled="False" Margin="0,14,0,0" Foreground="{StaticResource Ink}">
                 <Expander.Header>
                   <TextBlock Text="技术证据与用量" Margin="4,0,0,0"/>
                 </Expander.Header>
                 <Border Margin="0,12,0,0" Background="#F5F7FB" Padding="14" CornerRadius="8">
-                  <TextBlock x:Name="Details" Style="{StaticResource Note}" LineHeight="22"/>
+                  <ScrollViewer x:Name="EvidenceScroll" MaxHeight="242" VerticalScrollBarVisibility="Auto"
+                                HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="技术证据与用量明细">
+                    <TextBlock x:Name="Details" Style="{StaticResource Note}" LineHeight="22"/>
+                  </ScrollViewer>
                 </Border>
               </Expander>
             </StackPanel>

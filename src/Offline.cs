@@ -52,12 +52,34 @@ namespace AstraProbe
 
             internal Fixture(Sample sample, string name) { this.sample = sample; this.name = name; }
 
+            static string EventStream(params object[] events) =>
+                ": simulated\r\n\r\n" + string.Concat(events.Select(e => "data: " + Json.Stringify(e) + "\r\n\r\n"));
+
             static Obj Sse(params object[] events)
             {
-                var sse = ": simulated\r\n\r\n" + string.Concat(events.Select(e => "data: " + Json.Stringify(e) + "\r\n\r\n")) + "data: [DONE]\n\n";
+                var sse = EventStream(events) + "data: [DONE]\n\n";
                 using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(sse)))
                     return Wire.Parse(stream, CancellationToken.None);
             }
+
+            sealed class BrokenStream : MemoryStream
+            {
+                internal BrokenStream(string data) : base(Encoding.UTF8.GetBytes(data)) { }
+                public override int Read(byte[] buffer, int offset, int count) =>
+                    Position == Length ? throw new IOException() : base.Read(buffer, offset, count);
+            }
+
+            static Obj ErrorBody(string text)
+            {
+                using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(text))) return Wire.ReadError(stream);
+            }
+
+            static Obj PrivateError(bool oversized = false) => new Obj {
+                ["message"] = "sk-fake-diagnostic-key https://private-diagnostic.invalid/v1 C:\\Users\\PrivateDiagnosticPath " +
+                              "diagnostic-request-fragment data:audio/wav;base64,AAAA \u001b" +
+                              (oversized ? new string('x', 40000) + "diagnostic-overflow-marker" : ""),
+                ["code"] = "diagnostic-account-marker", ["param"] = "diagnostic-call-marker"
+            };
 
             Obj Complete(params object[] output)
             {
@@ -79,7 +101,7 @@ namespace AstraProbe
             static void Require(bool valid) { if (!valid) throw new ProbeException("self_test"); }
             static string[] Wrong(string[] digits) => digits.Select(x => x == "000" ? "001" : "000").ToArray();
 
-            internal Obj Reply(Obj body, Action dispatched, Action written)
+            internal Obj Reply(Obj body, Action dispatched, Action written, Action<int> observed)
             {
                 // Exercise the actual serialized request. Catch violations of the
                 // fresh-context contract even when running entirely offline.
@@ -90,14 +112,16 @@ namespace AstraProbe
                 Require(Equals(request["store"], false) && Equals(request["stream"], true) &&
                     !request.ContainsKey("previous_response_id") && !request.ContainsKey("conversation"));
                 dispatched();
-                if (name == "audio-network" && Json.Str(media, "type") == "input_audio") throw new ProbeException("network");
+                bool audio = Json.Str(media, "type") == "input_audio";
+                if (name == "network" || (name == "audio-network" && audio)) throw new ProbeException("network");
                 written();
-                if (Json.Str(media, "type") == "input_audio")
+                if (audio)
                 {
                     Require(history.Length == 1 && parts.Length == 2 && !request.ContainsKey("tools") && media.Count == 2);
                     const string prefix = "data:audio/wav;base64,";
                     string url = Json.Str(media, "audio_url");
                     Require(url.StartsWith(prefix, StringComparison.Ordinal) && Sample.ValidWav(Convert.FromBase64String(url.Substring(prefix.Length))));
+                    observed(200);
                     if (name == "audio-refusal") return Sse(new { type = "error", message = "input_audio is not supported" });
                     if (name == "audio-interrupt") return Sse(new { type = "response.incomplete" });
                     return Answer(new { audio = name == "audio-wrong" ? Wrong(sample.Standalone) : sample.Standalone });
@@ -112,17 +136,48 @@ namespace AstraProbe
                     Require(history.Length == 1);
                     switch (name)
                     {
+                        case "timeout": throw new ProbeException("timeout");
+                        case "http-400": throw Reject(400, observed, "");
+                        case "http-404": throw Reject(404, observed, "<html>not found</html>");
+                        case "http-422": throw Reject(422, observed, "{broken");
+                        case "auth": case "http-401": throw Reject(401, observed);
+                        case "http-403": throw Reject(403, observed);
+                        case "quota": case "http-402": throw Reject(402, observed);
+                        case "rate_limit": case "http-429": throw Reject(429, observed);
+                        case "server": case "http-503": throw Reject(503, observed);
+                        case "http-307": throw Reject(307, observed);
+                        case "http-408": throw Reject(408, observed);
+                        case "tool-type":
+                            throw Reject(400, observed, Json.Stringify(new { error = new {
+                                code = "invalid_value", param = "tools[0].type" } }));
+                        case "bad-compression":
+                            throw Reject(422, observed, Json.Stringify(new { error = new {
+                                code = "invalid_value", param = "compression", message = "Invalid compression value" } }));
+                        case "allowed-values":
+                            throw Reject(400, observed, Json.Stringify(new { error = new {
+                                code = "invalid_value", param = "compression", message = "Invalid value: xyz. Supported values include video_read and input_audio." } }));
+                        case "http-video-refusal":
+                            throw Reject(400, observed, Json.Stringify(new { error = new { message = "input_video_reference is not supported" } }));
+                        case "upstream-echo":
+                            throw Reject(400, observed, Json.Stringify(new { error = PrivateError() }));
+                        case "oversized-error":
+                            throw Reject(422, observed, Json.Stringify(new { error = PrivateError(true) }));
+                    }
+                    observed(200);
+                    switch (name)
+                    {
                         case "refusal": return Sse(new { type = "error", message = "video_read is not supported" });
+                        case "sse-echo": return Sse(new { type = "response.failed", response = new { error = PrivateError() } });
                         case "declaration": return Answer(new { note = "No call" });
                         case "missing": return Sse(new { type = "response.created" });
-                        case "timeout": throw new ProbeException("timeout");
-                        case "auth": throw new ProbeException("auth");
-                        case "quota": throw new ProbeException("quota");
-                        case "rate_limit": throw new ProbeException("rate_limit");
-                        case "server": throw new ProbeException("server");
                         case "metadata": case "full":
                             return Complete(new { type = "video_metadata_call", call_id = "meta", execution = "client", video_id = id });
                     }
+                }
+                else
+                {
+                    if (name == "return-400") throw Reject(400, observed);
+                    observed(200);
                 }
                 if (videoRound == 1 || (videoRound == 2 && (name == "full" || name == "duplicate" || name == "mixed")))
                 {
@@ -133,7 +188,9 @@ namespace AstraProbe
                             end_seconds = name == "partial" ? sample.Duration / 2 : sample.Duration,
                             modalities = new[] { "frames", "audio" }, frames = new { fps = 1 }, compression = 0.5 });
                 }
-                if (name == "interrupted") throw new ProbeException("interrupted");
+                if (name == "interrupted")
+                    using (var stream = new BrokenStream(EventStream(new { type = "response.created" })))
+                        return Wire.Parse(stream, CancellationToken.None);
                 if (name == "commentary") return Complete(new { type = "message", role = "assistant", phase = "commentary",
                     content = new[] { new { type = "output_text", text = Json.Stringify(new { visual = sample.Visual, spoken = sample.Spoken }) } } });
                 if (name == "no-answer") return Answer(new { visual = "missing" });
@@ -147,6 +204,12 @@ namespace AstraProbe
                         Json.Str(result, "call_id") == expected && Json.Str((Obj)history[history.Length - 3], "encrypted_content") == "opaque");
                 }
                 return Answer(new { visual = sample.Visual, spoken = name == "wrong" ? Wrong(sample.Spoken) : sample.Spoken });
+            }
+
+            static ProbeException Reject(int status, Action<int> observed, string body = null)
+            {
+                observed(status);
+                return Wire.Rejection(status, body == null ? null : ErrorBody(body));
             }
         }
     }

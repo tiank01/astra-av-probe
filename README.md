@@ -1,26 +1,36 @@
-# Astra 原生音视频能力检测器
+# Astra 原生音视频 API 线路检测器
 
-**用一条线路、一个模型和一段随机样片，分开检测视频画面、视频内声音和独立音频。**
+**检测一条 API 线路能否接通 GPT-6.3 Astra 的原生音视频：分别验证视频画面、视频内声音和独立音频。**
 
 Windows x64 · 中文界面和命令行 · 解压即用 · 无需聊天客户端、插件、FFmpeg 或语音包
 
-[下载便携包](https://github.com/tiank01/astra-av-probe/releases) · [验收与排障](docs/verification.md) · [示例报告](https://github.com/tiank01/astra-av-probe/tree/main/docs/samples)
+[下载 v0.2.1 便携包](https://github.com/tiank01/astra-av-probe/releases/download/v0.2.1/AstraProbe-v0.2.1-win-x64.zip) · [发布说明与校验值](https://github.com/tiank01/astra-av-probe/releases/tag/v0.2.1) · [验收与排障](docs/verification.md) · [示例报告](docs/samples)
 
 > **本项目由 AI 制作。** 项目发起人提出需求、确定版本范围并授权发布。AI 智能体负责架构设计、代码实现、界面设计、测试和文档编写。检测用的英文数字口播来自 [FSDD 真人录音](assets/NOTICE.md)，不是 AI 合成语音。
 
-> **v0.2 公开预览版。** [Windows 自动验收](https://github.com/tiank01/astra-av-probe/actions/workflows/offline.yml)包含断网、无开发工具的运行时自检。检测结果只适用于当次请求，不能代表其他服务、模型或接入方式。仓库中的报告均为模拟示例。
+> **v0.2.1 公开预览版。** 新增逐请求诊断、独立音频跳过原因和「复制脱敏诊断」。[Windows 自动验收](https://github.com/tiank01/astra-av-probe/actions/workflows/offline.yml)包含断网、无开发工具的运行时自检。结论只适用于本次线路配置。随包报告均为模拟示例。
 
 ![启动后的中文界面：本机自检通过，三个远端项目仍未测试](docs/desktop.png)
 
+## 适用范围
+
+GPT-6.3 Astra 本身支持原生音视频；检测器验证的是**你填入的 API 线路能否把这些能力端到端接通**，不是测试 Astra 是否具备这些能力。截至 2026-12-20，OpenAI 的 [Responses 视频指南](https://developers.openai.com/api/docs/guides/tools-video-understanding.md)和[音频指南](https://developers.openai.com/api/docs/guides/audio-understanding.md)都注明目前只有 GPT-6.3 Astra 支持各自所述能力。[GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol.md)不支持音视频输入；[GPT Live 1.2](https://developers.openai.com/api/docs/models/gpt-live-1.2.md)的摄像头视频走另一个 Live API，不是这里检测的 Responses 视频文件工具。
+
 ## 三分钟上手
 
-1. 在 Windows 10 22H2 或 Windows 11 x64 上，下载发布页的 `AstraProbe-v0.2.0-win-x64.zip`，核对 SHA-256，完整解压。请保留旁边的 `assets` 目录。使用系统 .NET Framework 4.8 或更高的 4.x 版本和 WPF。
+1. 在 Windows 10 22H2 或 Windows 11 x64 上，下载 `AstraProbe-v0.2.1-win-x64.zip`，对照发布页核对 SHA-256 后完整解压，不要选 GitHub 自动生成的源码包。请保留 `assets` 目录。使用系统 .NET Framework 4.8 或更高的 4.x 版本和 WPF。
 2. 双击 `AstraProbe.exe`。启动只在本机合成、解码和模拟判分，不需要密钥。**右上角“离线自检通过”不代表线路通过。**
-3. 如需实测，填写可信的 HTTPS Base URL、模型 ID 和临时 API Key。默认模型为 `gpt-6.3-astra`。裸域名补 `/v1/responses`，有路径的根地址补 `/responses`，完整地址不会重复追加。不接受地址中的账户、查询参数、片段或重定向。
+3. 如需实测，填写可信的 HTTPS Base URL、模型 ID 和临时 API Key。默认 ID 为 `gpt-6.3-astra`；如果线路用别名映射到 Astra，可填写该线路公布的别名。裸域名补 `/v1/responses`，有路径的根地址补 `/responses`，完整地址不会重复追加。不接受地址中的账户、查询参数、片段或重定向。
 4. 按需取消“另测独立音频”，展开请求上限可选 1–12 次（默认 6）。点击“开始检测”，仔细核对最终地址与发送范围，**确认后才联网，可能计费**。运行中可取消或按 Esc。
-5. 看三项结论，展开技术证据核对调用、回传区间和分数。需要留档时点击“预览并导出报告”，复查模型 ID 和时间是否适合分享，再另存为 JSON。
+5. 看本次请求结果和三项线路验证结果，展开技术证据核对阶段、调用、回传区间和分数。反馈问题可主动点“复制脱敏诊断”，其中不含接口地址、模型 ID 或上游原文。需要留档时点击“预览并导出报告”，复查模型 ID 和时间是否适合分享，再另存为 JSON。
 
 一次测试可能有多个请求。视频和独立音频共用上限；上限不是费用上限，回放历史也可能计费。工具调用次数和请求次数不同。超时或中断不会自动重试，取消不能撤销已发请求。重新检测需要重新输入密钥、重新确认。
+
+## 请求被拒后怎么看？
+
+先看停止阶段、实际收到的 HTTP 状态，以及是否为事件流内的错误，再看分项结论。若首个视频请求的诊断指向 `tools[0].type`，表示这条线路的本次 `video_read` 工具声明阶段未通过；该字段不能说明线路内部为何拒绝，也不代表 Astra 本身不支持视频。一般 400、404 或 422 不能单独确定原因，404 本身也不能证明模型不存在。
+
+普通视频请求失败后，即使勾选了独立音频，也不会追加请求。只有视频正常结束或服务方明确拒绝本次视频组合，才会在已勾选、未取消且预算足够时继续独立音频。音频结果不会覆盖视频诊断。诊断不增加请求，不自动换线路或重试。
 
 ## 为什么答对也可能是“证据不足”？
 
@@ -34,15 +44,15 @@ Windows x64 · 中文界面和命令行 · 解压即用 · 无需聊天客户端
 
 **仅有文字、元数据或成功回执，即使画面和声音共答对 4/4 也不能证明原生路径。** 证据充分但答错记为“测试未通过”；没有可评分答案记为 `null`，不是 0 分。仅在明确拒绝本次协议组合时才标记“明确不支持”。鉴权、限流、超时和一般请求错误都不能推出不支持。
 
-这个测试不鉴定模型身份，不评价长视频理解，不试普通工具混用或插件兼容性，也不代表所有音频格式都可用。
+随机数字盲测用于端到端验证：确认收到的回答来自这次实际传递的声画，而不是只凭工具声明、回执或文字判通过。分数只表示本次样片的核对结果，不是给模型打分；测试也不鉴定模型身份，不评估长视频理解、普通工具混用、插件兼容性或其他音频格式。
 
 ## 传输与隐私
 
 - 只使用 HTTPS Responses、Bearer 认证、HTTP SSE，单次请求最多等待 90 秒。没有后台轮询、遥测、本地历史库或自动重试。请只用可信服务和可撤销的临时密钥。
-- 按[客户端视频协议](https://developers.openai.com/api/docs/guides/tools-video-understanding)仅声明 `video_read`，引用 `input_video_reference`，不调用 `/files`。`store:false`，按顺序回放本次检测的历史，保留 `call_id`、`video_id` 和读取参数；不使用 `previous_response_id`。只有后续响应正常结束才计入本轮回传证据。
-- [独立音频](https://developers.openai.com/api/docs/guides/audio-understanding)使用 `input_audio` 和内联 `audio_url`，不是视频工具输出、转录接口或音频转视频。
+- 按[客户端视频协议](https://developers.openai.com/api/docs/guides/tools-video-understanding.md)仅声明 `video_read`，引用 `input_video_reference`，不调用 `/files`。`store:false`，按顺序回放本次检测的历史，保留 `call_id`、`video_id` 和读取参数；不使用 `previous_response_id`。只有后续响应正常结束才计入本轮回传证据。
+- [独立音频](https://developers.openai.com/api/docs/guides/audio-understanding.md)使用 `input_audio` 和内联 `audio_url`，不是视频工具输出、转录接口或音频转视频。
 - 服务会收到临时授权头和请求内容，可能包括全部合成音轨、抽样帧与独立 WAV。`store:false` 不构成对服务商留存政策的保证。程序不保存密钥、原始响应、题目真值或临时媒体文件。
-- 导出 JSON 采用白名单。`requests` 记录消耗预算的请求尝试，`evidence.bodiesWritten` 记录完整写入的正文数，`completedResponses` 记录正常终态数。上游用量缺失时相应总数为 `null`，不估算账单。`mode: offline-simulation` 的示例只为展示格式，不是授权或真实验证结果。
+- 导出 JSON 采用白名单。`requests` 记录消耗预算的请求尝试，`evidence.bodiesWritten` 记录完整写入的正文数，`evidence.completedResponses` 记录正常终态数。上游用量缺失时相应总数为 `null`，不估算账单。v0.2.1 的 JSON `1.1` 保留这些字段，并新增 `scope: "api-route"`、`diagnostics` 和 `standaloneSkipReason`；`model` 只记录用户填写的路由 ID，不证明实际模型身份。`mode: offline-simulation` 的示例只为展示格式，不是授权或真实验证结果。
 
 ## 命令行
 
@@ -62,6 +72,8 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1 -Test 
 ```
 
 `dist` 包含两个程序、测试程序和按白名单生成的便携包。测试使用内存 SSE 流，不启动模拟服务器，不访问模型 API。源码中 `src/Probe.cs` 驱动循环，`Wire.cs` 负责传输与校验，`Media.cs` 生成与核验声画，`Report.cs` 统一判定，`Offline.cs` 提供模拟流。
+
+开发者可额外传入 `-DesktopFixture` 构建独立的 `dist/DesktopFixture.exe`。该窗口仅做离线交互验收，不使用密钥，不联网。确认后有 5 秒可以取消，随后模拟首个视频请求被拒。模拟程序不会放入便携包。
 
 ## 许可
 

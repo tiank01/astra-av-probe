@@ -27,7 +27,7 @@ jobs:
 
       - name: Verify extracted package offline
         run: |
-          $zip = Join-Path $env:GITHUB_WORKSPACE 'dist\AstraProbe-v0.2.0-win-x64.zip'
+          $zip = Join-Path $env:GITHUB_WORKSPACE 'dist\AstraProbe-v0.2.1-win-x64.zip'
           $temp = Join-Path $env:RUNNER_TEMP ('AstraProbe-' + [Guid]::NewGuid().ToString('N'))
           New-Item -ItemType Directory -Path $temp -ErrorAction Stop | Out-Null
           try {

@@ -37,7 +37,7 @@ namespace AstraProbe
         public static Obj Send(Uri endpoint, string key, Obj body, CancellationToken token) =>
             Send(endpoint, key, body, token, () => { });
 
-        public static Obj Send(Uri endpoint, string key, Obj body, CancellationToken token, Action dispatched, Action written = null)
+        public static Obj Send(Uri endpoint, string key, Obj body, CancellationToken token, Action dispatched, Action written = null, Action<int> observed = null)
         {
             token.ThrowIfCancellationRequested();
             if (endpoint == null || !endpoint.IsAbsoluteUri || Endpoint(endpoint.OriginalString) != endpoint
@@ -70,10 +70,14 @@ namespace AstraProbe
                     {
                         deadline.Token.ThrowIfCancellationRequested();
                         dispatched();
-                        using (var stream = request.GetRequestStream()) stream.Write(bytes, 0, bytes.Length);
-                        written?.Invoke();
                         HttpWebResponse response;
-                        try { response = (HttpWebResponse)request.GetResponse(); }
+                        try
+                        {
+                            // A gateway can reject the headers before accepting any body bytes.
+                            using (var stream = request.GetRequestStream()) stream.Write(bytes, 0, bytes.Length);
+                            written?.Invoke();
+                            response = (HttpWebResponse)request.GetResponse();
+                        }
                         catch (WebException ex) when (ex.Response is HttpWebResponse)
                         {
                             response = (HttpWebResponse)ex.Response;
@@ -81,10 +85,13 @@ namespace AstraProbe
                         using (response)
                         {
                             int status = (int)response.StatusCode;
+                            observed?.Invoke(status);
                             if (status < 200 || status >= 300)
                             {
-                                Obj detail = status == 400 || status == 422 || status == 429 ? ReadError(response) : null;
-                                throw new ProbeException(Failure(status, detail));
+                                Obj detail = null;
+                                if (status == 400 || status == 403 || status == 404 || status == 422 || status == 429)
+                                    detail = ReadError(response.GetResponseStream());
+                                throw Rejection(status, detail);
                             }
                             if (!string.Equals((response.ContentType ?? "").Split(';')[0].Trim(), "text/event-stream", StringComparison.OrdinalIgnoreCase))
                                 throw new ProbeException("malformed");
@@ -104,57 +111,112 @@ namespace AstraProbe
             }
         }
 
-        static Obj ReadError(HttpWebResponse response)
+        // Read one extra byte to distinguish exact EOF from a valid-looking truncated prefix.
+        internal static Obj ReadError(Stream stream)
         {
+            if (stream == null) return null;
             try
             {
-                using (var reader = new StreamReader(response.GetResponseStream(), Utf8))
+                var buffer = new byte[32768 + 1];
+                int count = 0;
+                while (count < buffer.Length)
                 {
-                    var buffer = new char[32768];
-                    int count = reader.ReadBlock(buffer, 0, buffer.Length);
-                    return Json.Get(Json.Parse(new string(buffer, 0, count)), "error") as Obj;
+                    int read = stream.Read(buffer, count, buffer.Length - count);
+                    if (read == 0) break;
+                    count += read;
                 }
+                if (count == 0 || count == buffer.Length) return null;
+                var body = Json.Parse(Utf8.GetString(buffer, 0, count).TrimStart('\ufeff'));
+                return Json.Get(body, "error") as Obj;
             }
             catch (Exception) { return null; }
         }
 
-        // Only stable categories escape. A generic 400 or model refusal proves no feature limit.
+        static readonly string[] Features = { "video_read", "input_video_reference", "video_read_call_output", "video_metadata_call_output", "input_audio" };
+        static readonly string[] Parameters = { "model", "tools", "tools[0].type", "type", "input", "input[0].type", "input[0].content[0].type", "input[0].content[1].type",
+            "format", "compression", "fps", "frames.fps", "frames", "modalities", "input_audio.format", "video_read.compression", "stream", "store" };
+        static readonly string[] ErrorEvents = { "error", "response.failed", "response.incomplete", "response.cancelled" };
+
+        // Return the local constant, never an arbitrary upstream path, index or event name.
+        static string Known(string[] names, string value) => Array.Find(names, name => name == value);
+
+        internal static ProbeException Rejection(int status, Obj error, string sseEvent = null)
+        {
+            string Read(string key, int limit = 128)
+            {
+                string value = Json.Str(error, key);
+                return value != null && value.Length <= limit ? value.ToLowerInvariant() : "";
+            }
+            string code = Read("code"), type = Read("type"), param = Read("param"), message = Read("message", 4096).Trim();
+            bool Is(params string[] codes) => Array.IndexOf(codes, code) >= 0 || Array.IndexOf(codes, type) >= 0;
+            string field = Known(Features, param) ?? Known(Parameters, param);
+            string evt = status == 0 ? Known(ErrorEvents, sseEvent) : null;
+            ProbeException Result(string category) => new ProbeException(category, field, evt);
+
+            if (status >= 300 && status < 400) return Result("redirect");
+            if (status == 401) return Result("auth");
+            if (status == 402) return Result("quota");
+            if (status == 408 || status == 504) return Result("timeout");
+            if (status >= 500) return Result("server");
+            if (Is("insufficient_quota", "quota_exceeded", "billing_hard_limit", "billing_hard_limit_reached")
+                || message.Contains("exceeded your current quota") || message.Contains("insufficient quota") || message.Contains("额度不足")) return Result("quota");
+            if (status == 429 || Is("rate_limit", "rate_limit_exceeded", "rate_limit_error")) return Result("rate_limit");
+            if (Is("invalid_api_key", "authentication_error")) return Result("auth");
+            if (Is("model_not_found", "model_not_allowed", "model_access_denied", "model_not_available", "invalid_model", "unsupported_model")
+                || Regex.IsMatch(message, @"\A(?:the )?model (?:not found|does not exist|access denied)\.?\z")) return Result("model_access");
+            if (status == 403 || Is("permission_denied", "permission_error")) return Result("auth");
+            if (Is("route_not_found", "endpoint_not_found", "invalid_endpoint", "unknown_endpoint", "invalid_url")
+                || Regex.IsMatch(message, @"\A(?:(?:route|endpoint) not found|unknown endpoint|invalid url)\.?\z")) return Result("route");
+            if (Is("server_error", "internal_server_error")) return Result("server");
+            if (Is("timeout", "request_timeout")) return Result("timeout");
+            if (status != 0 && status != 400 && status != 422) return Result("http_error");
+
+            // A media refusal can trigger another paid request. Require a complete, unambiguous
+            // statement, not an example, a child field, a conditional or an allowed-values list.
+            string feature = null;
+            foreach (string name in Features)
+            {
+                string token = "(?<quote>['\"`]?)" + name + @"\k<quote>";
+                const string prefix = @"(?:(?:unsupported|unknown|unrecognized|this model does not support)(?: (?:tool|type|parameter|input))?(?:[:：] *| +)|不支持[:：]? *)";
+                const string suffix = @" (?:is )?(?:not supported|unsupported|not allowed)(?: by this model)?";
+                if (Regex.IsMatch(message, @"\A(?:" + token + suffix + "|" + prefix + token + @")[.。]?\z"))
+                    feature = name;
+            }
+            // Keep the original terminal audio SSE form. Unsupported values never suffice
+            // to reject video or authorize another request.
+            if (Json.Get(error, "message") == null && (Is("unsupported_parameter", "unsupported_tool", "unsupported_type") ||
+                (status == 0 && param == "input_audio" && Is("unsupported_value"))))
+                feature = Known(Features, param);
+            if (feature != null && (Json.Get(error, "param") == null || field == feature || field == "type" ||
+                (field == "tools[0].type" && feature == "video_read") ||
+                (field == "input[0].content[1].type" && (feature == "input_audio" || feature == "input_video_reference"))))
+            {
+                return new ProbeException(feature == "input_audio" ? "unsupported_audio" : "unsupported_video", field ?? feature, evt, feature);
+            }
+            const string option = @"(?:(?:video_read|input_audio|frames)\.)?(?:compression|fps|format)";
+            if (field != null || Is("invalid_parameter", "invalid_value", "invalid_type", "unsupported_value", "unsupported_parameter", "unknown_parameter", "missing_required_parameter", "unsupported_type", "invalid_enum_value")
+                || Regex.IsMatch(message, @"\b(?:supported values|allowed values|invalid value|invalid parameter|unsupported type)\b")
+                || Regex.IsMatch(message, @"\b(?:invalid|unsupported|missing|requires) " + option + @"\b")
+                || Regex.IsMatch(message, @"\b" + option + @" (?:is invalid|is not supported|must be|out of range)\b")
+                || Regex.IsMatch(message, @"\A(?:video_read|input_audio) is not supported with \b"))
+                return Result("parameter");
+            return Result(status == 0 ? "incomplete" : "http_error");
+        }
+
+        // The original coarse API recognized explicit enum exclusions. Live requests use
+        // Rejection instead: an invalid value alone must not authorize an audio follow-up.
         public static string Failure(int status, Obj error)
         {
-            if (status >= 300 && status < 400) return "redirect";
-            if (status == 401 || status == 403) return "auth";
-            if (status == 402) return "quota";
-            if (status == 408 || status == 504) return "timeout";
-            if (status >= 500) return "server";
-            string code = error == null ? "" : (Json.Str(error, "code") + " " + Json.Str(error, "type")).ToLowerInvariant();
-            string message = (Json.Str(error, "message") ?? "").ToLowerInvariant();
-            if (code.Contains("insufficient_quota") || code.Contains("quota_exceeded") || code.Contains("billing_hard_limit")
-                || message.Contains("exceeded your current quota") || message.Contains("insufficient quota") || message.Contains("额度不足")) return "quota";
-            if (status == 429 || code.Contains("rate_limit")) return "rate_limit";
-            if (code.Contains("invalid_api_key") || code.Contains("authentication_error") || code.Contains("permission_denied")) return "auth";
-            if (code.Contains("server_error")) return "server";
-            if (code.Contains("timeout")) return "timeout";
-            if (error != null && (status == 0 || status == 400 || status == 422))
-            {
-                // An allowed-values list can mention capabilities unrelated to the rejected field.
-                int allowed = message.IndexOf("supported values", StringComparison.Ordinal);
-                string text = (allowed < 0 ? message : message.Substring(0, allowed)).Replace("'", "").Replace("\"", "").Replace("`", "");
-                string param = (Json.Str(error, "param") ?? "").ToLowerInvariant();
-                // Bind the refusal to the feature, not merely to its occurrence
-                // anywhere in the message (e.g. unsupported compression value).
-                bool Rejected(string feature)
+            string code = Rejection(status, error).Code;
+            if (code != "parameter") return code;
+            string message = Json.Str(error, "message") ?? "";
+            if (message.Length <= 4096 && (status == 400 || status == 422 || status == 0))
+                foreach (string name in Features)
                 {
-                    string name = @"\b(?:" + feature + @")\b";
-                    return (code.Contains("unsupported") && Regex.IsMatch(param, "^" + name + "$")) ||
-                        (allowed >= 0 && Regex.IsMatch(text, @"invalid value\s*:\s*" + name + @"[.\s]*$")) ||
-                        Regex.IsMatch(text, name + @"\s+(?:(?:is|are)\s+)?(?:not supported|not allowed|unsupported)\b") ||
-                        Regex.IsMatch(text, @"(?:unsupported|not support|unrecognized|unknown|不支持)\s*(?:(?:parameter|tool|type|input|value)\s*)?[:：]?\s*" + name + @"(?=$|[\s,;。]|\.(?:\s|$))");
+                    string prefix = "Invalid value: " + name + ". Supported values are ";
+                    if (message.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && message.IndexOf(name, prefix.Length, StringComparison.OrdinalIgnoreCase) < 0)
+                        return name == "input_audio" ? "unsupported_audio" : "unsupported_video";
                 }
-                bool video = Rejected("video_read|input_video_reference|video_read_call_output|video_metadata_call_output");
-                bool audio = Rejected("input_audio|audio inputs?");
-                if (video && !audio) return "unsupported_video";
-                if (audio && !video) return "unsupported_audio";
-            }
             return status == 0 ? "incomplete" : "http_error";
         }
 
@@ -224,9 +286,9 @@ namespace AstraProbe
                                 case "response.failed":
                                 case "error":
                                     var source = response ?? evt;
-                                    throw new ProbeException(Failure(0, Json.Get(source, "error") as Obj ?? source));
+                                    throw Rejection(0, Json.Get(source, "error") as Obj ?? source, type);
                                 case "response.cancelled":
-                                case "response.incomplete": throw new ProbeException("incomplete");
+                                case "response.incomplete": throw Rejection(0, null, type);
                                 case "response.output_item.done":
                                     if (!(Json.Get(evt, "output_index") is int index) || index < 0 || done.ContainsKey(index)
                                         || !(Json.Get(evt, "item") is Obj item)) throw new ProbeException("malformed");

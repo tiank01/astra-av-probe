@@ -11,7 +11,21 @@ namespace AstraProbe
 {
     public static class Probe
     {
-        public const string Version = "0.2.0";
+        public const string Version = "0.2.1";
+        public const string DefaultModel = "gpt-6.3-astra";
+
+        // An ID routes the request; an alias is not evidence about the backend model.
+        // Responses video_read support: https://developers.openai.com/api/docs/guides/tools-video-understanding
+        internal static string ModelHint(string model)
+        {
+            string id = (model ?? "").Trim();
+            if (id == "" || string.Equals(id, DefaultModel, StringComparison.OrdinalIgnoreCase))
+                return "Responses 原生视频目前仅支持 GPT-6.3 Astra。";
+            if (string.Equals(id, "gpt-6.2-sol", StringComparison.OrdinalIgnoreCase))
+                return "GPT-6.2 Sol 不支持原生音视频，请改用 GPT-6.3 Astra。";
+            return "若使用线路别名，请确认它映射到 GPT-6.3 Astra。";
+        }
+
         public static Settings Configure(string rawUrl, string model, string key, int limit, bool audio)
         {
             var url = Wire.Endpoint((rawUrl ?? "").Trim());
@@ -35,14 +49,14 @@ namespace AstraProbe
             try
             {
                 var run = new Detection(settings, false, token, progress);
-                return run.Execute(sample => (body, dispatched, written) =>
-                    Wire.Send(settings.Endpoint, key, body, token, dispatched, written));
+                return run.Execute(sample => (body, dispatched, written, observed) =>
+                    Wire.Send(settings.Endpoint, key, body, token, dispatched, written, observed));
             }
             finally { key = null; }
         }
     }
 
-    internal delegate Obj Exchange(Obj body, Action dispatched, Action written);
+    internal delegate Obj Exchange(Obj body, Action dispatched, Action written, Action<int> observed);
 
     // One object per confirmation. Only Evidence can cross the report boundary.
     internal sealed class Detection
@@ -98,6 +112,11 @@ namespace AstraProbe
 
         void Stop(string code)
         {
+            // Protocol validation can fail *after* the terminal event, for example
+            // when a returned tool call belongs to another clip. Keep both facts.
+            var last = log.Traces.LastOrDefault();
+            if (last != null && last.Completed && (code == "invalid_call" || code == "pairing" || code == "malformed") &&
+                (last.Stage == "standalone_audio") == audioStage) last.Fail(code);
             if (audioStage) log.AudioError = code;
             else log.VideoError = code;
         }
@@ -114,28 +133,48 @@ namespace AstraProbe
             progress?.Invoke((audioStage ? "独立音频" : "视频声画") + "  ·  请求 " +
                              (log.Requests + 1) + " / " + options.Limit);
             Guard();
-            bool attempted = false, sent = false;
+            RequestTrace trace = null;
             void Dispatch() {
                 Guard();
-                if (attempted) throw new ProbeException("pairing");
-                attempted = true;
-                log.Requests++;
+                if (trace != null) throw new ProbeException("pairing");
+                trace = new RequestTrace(log.Requests + 1, audioStage ? "standalone_audio" :
+                    log.VideoRequests == 0 ? "video_initial" : "tool_output");
+                log.Traces.Add(trace);
                 if (audioStage) log.AudioAttempted = true;
                 else log.VideoRequests++;
             }
             void Written() {
-                if (!attempted || sent) throw new ProbeException("pairing");
-                sent = true;
+                if (trace == null || trace.BodyWritten) throw new ProbeException("pairing");
+                trace.BodyWritten = true;
                 log.BodiesWritten++;
                 if (audioStage) log.AudioSent = true;
             }
-            Obj response;
-            try { response = send(request, Dispatch, Written); }
-            catch (ProbeException ex) when ((audioStage && ex.Code == "unsupported_video") ||
-                (!audioStage && ex.Code == "unsupported_audio")) { throw new ProbeException("http_error"); }
-            if (!sent || Json.Array(response, "output") == null) throw new ProbeException("malformed");
-            log.RecordUsage(Json.Get(response, "usage") as Obj);
-            return response;
+            void Observed(int status) {
+                if (trace == null || trace.HttpStatus.HasValue) throw new ProbeException("pairing");
+                trace.HttpStatus = status;
+            }
+            try
+            {
+                var response = send(request, Dispatch, Written, Observed);
+                if (trace == null || !trace.BodyWritten || Json.Array(response, "output") == null)
+                    throw new ProbeException("malformed");
+                log.RecordUsage(Json.Get(response, "usage") as Obj);
+                trace.Completed = true;
+                return response;
+            }
+            catch (ProbeException ex)
+            {
+                // An unrelated feature in a rejection must not enable the next paid request.
+                bool outputRefusal = ex.Feature == "video_read_call_output" || ex.Feature == "video_metadata_call_output";
+                bool mismatch = ex.Code == (audioStage ? "unsupported_video" : "unsupported_audio") ||
+                    (outputRefusal && !Json.Array(request, "input").OfType<Obj>().Any(x => Json.Str(x, "type") == ex.Feature));
+                string code = mismatch ? "http_error" : ex.Code;
+                trace?.Fail(code, mismatch ? null : ex.Field, ex.SseEvent);
+                if (mismatch) throw new ProbeException(code);
+                throw;
+            }
+            catch (OperationCanceledException) { trace?.Fail("cancelled"); throw; }
+            catch (Exception) { trace?.Fail("local_error"); throw; }
         }
 
         Obj Body(object[] input) => new Obj {

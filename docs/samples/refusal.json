@@ -1,12 +1,13 @@
 {
-  "schemaVersion": "1.0",
-  "detectorVersion": "0.2.0",
+  "schemaVersion": "1.1",
+  "detectorVersion": "0.2.1",
+  "scope": "api-route",
   "testedAt": "2026-01-01T00:00:00.0000000Z",
   "model": "example-astra",
   "mode": "offline-simulation",
   "transport": "responses-https-sse",
   "videoMode": "client-exclusive",
-  "standaloneSelected": false,
+  "standaloneSelected": true,
   "results": {
     "visual": {
       "status": "明确不支持",
@@ -17,13 +18,13 @@
       "score": null
     },
     "standalone": {
-      "status": "未测试",
-      "score": null
+      "status": "通过",
+      "score": 2
     }
   },
   "evidence": {
-    "bodiesWritten": 1,
-    "completedResponses": 0,
+    "bodiesWritten": 2,
+    "completedResponses": 1,
     "videoRequests": 1,
     "declarationAccepted": false,
     "videoComplete": false,
@@ -42,11 +43,11 @@
       false
     ],
     "audioRangesSeconds": [],
-    "standaloneAttempted": false,
-    "standaloneSent": false,
-    "standaloneComplete": false
+    "standaloneAttempted": true,
+    "standaloneSent": true,
+    "standaloneComplete": true
   },
-  "requests": 1,
+  "requests": 2,
   "requestLimit": 6,
   "elapsedMs": 1234,
   "usage": {
@@ -55,5 +56,28 @@
   },
   "stopReason": "unsupported_video",
   "videoError": "unsupported_video",
-  "standaloneError": null
+  "standaloneError": null,
+  "diagnostics": [
+    {
+      "request": 1,
+      "stage": "video_initial",
+      "bodyWritten": true,
+      "httpStatus": 200,
+      "completed": false,
+      "category": "unsupported_video",
+      "field": "video_read",
+      "sseEvent": "error"
+    },
+    {
+      "request": 2,
+      "stage": "standalone_audio",
+      "bodyWritten": true,
+      "httpStatus": 200,
+      "completed": true,
+      "category": null,
+      "field": null,
+      "sseEvent": null
+    }
+  ],
+  "standaloneSkipReason": null
 }

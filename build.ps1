@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$Test, [switch]$Package)
+param([switch]$Test, [switch]$Package, [switch]$DesktopFixture)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -28,9 +28,15 @@ try {
     }
     Compile 'AstraProbe.Cli' 'exe' 'Cli' @('cli/Program.cs')
     Compile 'AstraProbe' 'winexe' 'Desktop' $gui
+    if ($DesktopFixture) {
+        # Only this separate test executable can show simulated reports in the desktop UI.
+        Compile 'DesktopFixture' 'winexe' 'DesktopFixture' ($gui + @('/define:DESKTOP_FIXTURE','tests/DesktopFixture.cs'))
+    }
     if ($Test -or $Package) {
-        Compile 'Tests' 'exe' 'Tests' ($gui + @('tests/Main.cs','tests/MediaTests.cs','tests/WireTests.cs'))
-        & .\dist\Tests.exe
+        Compile 'Tests' 'exe' 'Tests' ($gui + @('cli/Program.cs','tests/Main.cs','tests/MediaTests.cs','tests/WireTests.cs','tests/DiagnosticTests.cs'))
+        $testArgs = @()
+        if ($Package) { $testArgs += '--verify-samples' }
+        & .\dist\Tests.exe @testArgs
         if ($LASTEXITCODE -ne 0) { throw 'Offline regression failed.' }
         & .\dist\AstraProbe.Cli.exe self-test
         if ($LASTEXITCODE -ne 0) { throw 'CLI self-test failed.' }
@@ -40,7 +46,7 @@ try {
         # an exported report, a stray credential file or unused build artifacts.
         Add-Type -AssemblyName System.IO.Compression
         Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $zip = Join-Path $PSScriptRoot 'dist\AstraProbe-v0.2.0-win-x64.zip'
+        $zip = Join-Path $PSScriptRoot 'dist\AstraProbe-v0.2.1-win-x64.zip'
         $handle = [IO.File]::Open($zip, [IO.FileMode]::Create)
         try {
             $archive = New-Object IO.Compression.ZipArchive($handle, [IO.Compression.ZipArchiveMode]::Create)
@@ -49,6 +55,10 @@ try {
                     'LICENSE'='LICENSE';'README.md'='README.md';'docs/verification.md'='docs/verification.md';
                     'docs/desktop.png'='docs/desktop.png'}
                 foreach ($file in $assets) { $files["assets/$file"] = "dist/assets/$file" }
+                foreach ($name in @('full','receipt','refusal','http-400')) {
+                    $sample = "docs/samples/$name.json"
+                    $files[$sample] = $sample
+                }
                 foreach ($item in $files.GetEnumerator()) {
                     $entry = $archive.CreateEntry($item.Key)
                     $entry.LastWriteTime = [DateTimeOffset]::Parse('2026-01-01T00:00:00Z')

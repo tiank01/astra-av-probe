@@ -102,6 +102,101 @@ namespace AstraProbe
             }
         }
 
+        static void FirstRejection()
+        {
+            var fieldError = Offline.Scenario("tool-type", audio: true);
+            var route = Json.Parse(fieldError.Json);
+            Check.That(Json.Str(route, "scope") == "api-route" && (int)route["requests"] == 1 &&
+                fieldError.Visual == Report.Unknown && fieldError.Standalone == Report.Untested,
+                "the route is under test; invalid tool type never authorizes a follow-up");
+            foreach (string text in new[] { fieldError.Summary, Cli.FormatReport(fieldError), fieldError.SafeDiagnostic })
+                Check.That(text.Contains("线路") && text.Contains("video_read") && text.Contains("tools[0].type") &&
+                    text.Contains("HTTP 400") && !text.Contains("明确不支持"), "explain the failed tool declaration without attributing blame");
+            Check.That(Offline.Scenario("full").Summary.Contains("线路") && !Offline.Scenario("receipt").Summary.Contains("验证通过"),
+                "only complete media evidence verifies the route");
+            // A generic rejection must explain the failed request without proving a feature limit.
+            var report = Offline.Scenario("http-400", audio: true);
+            var data = Json.Parse(report.Json);
+            Check.That((int)data["requests"] == 1 && report.Visual == Report.Unknown &&
+                report.Spoken == Report.Unknown && report.Standalone == Report.Untested, "generic first rejection stops before audio");
+            Check.That(report.Summary.Contains("HTTP 400") && report.Summary.Contains("独立音频") &&
+                Json.Str(data, "standaloneSkipReason") == "previous_failure", "explain the rejection and skipped audio");
+            var trace = (Obj)Json.Array(data, "diagnostics").Single();
+            Check.That((int)trace["request"] == 1 && (int)trace["httpStatus"] == 400 &&
+                Json.Str(trace, "stage") == "video_initial" && trace["sseEvent"] == null, "first failure evidence");
+            var refusal = Offline.Scenario("refusal", audio: true);
+            Check.That(refusal.Standalone == Report.Pass && refusal.Summary.Contains("video_read"), "audio cannot erase explicit refusal");
+            var invalid = Offline.Scenario("bad-compression", audio: true);
+            Check.That(invalid.Visual == Report.Unknown && invalid.Standalone == Report.Untested &&
+                invalid.Summary.Contains("compression"), "invalid value is not a media refusal");
+        }
+
+        static void DiagnosticBoundaries()
+        {
+            var settings = new Settings(null, "tenant-private-model", null, 4, true);
+            Report Run(Exchange exchange) => new Detection(settings, true, CancellationToken.None, null).Execute(sample => exchange);
+            var early = Run((body, dispatch, written, observe) => {
+                dispatch(); observe(403); throw Wire.Rejection(403, null);
+            });
+            var trace = (Obj)Json.Array(Json.Parse(early.Json), "diagnostics").Single();
+            Check.That(!(bool)trace["bodyWritten"] && (int)trace["httpStatus"] == 403 &&
+                early.SafeDiagnostic.Contains("未确认写入"), "gateway can reject before the body is written");
+            string exported = early.Json, copied = null;
+            Check.That(Desktop.CopyStatus(early, text => copied = text).Contains("已复制") &&
+                copied == early.SafeDiagnostic && !copied.Contains(settings.Model) && exported.Contains(settings.Model),
+                "copy uses only the safe view; JSON retains the configured model");
+            var failed = Desktop.CopyStatus(early, text => { throw new InvalidOperationException("private-detail"); });
+            Check.That(failed.Contains("复制失败") && !failed.Contains("private-detail") && early.Json == exported,
+                "clipboard contention leaves preview/export intact");
+            var unrelated = Run((body, dispatch, written, observe) => {
+                dispatch(); written(); observe(200);
+                throw Wire.Rejection(0, new Obj { ["message"] = "input_audio is not supported" }, "error");
+            });
+            trace = (Obj)Json.Array(Json.Parse(unrelated.Json), "diagnostics").Single();
+            Check.That(unrelated.Visual == Report.Unknown && unrelated.Standalone == Report.Untested &&
+                (int)trace["httpStatus"] == 200 && Json.Str(trace,"sseEvent") == "error" && trace["field"] == null,
+                "cross-stage refusal does not trigger audio or claim a video limitation");
+            var absent = Run((body, dispatch, written, observe) => {
+                dispatch(); written(); observe(422);
+                throw Wire.Rejection(422, new Obj { ["message"] = "video_read_call_output is not supported" });
+            });
+            Check.That(absent.Visual == Report.Unknown && absent.Standalone == Report.Untested &&
+                (int)Json.Parse(absent.Json)["requests"] == 1, "unsubmitted output rejection cannot authorize an audio follow-up");
+            var both = Run((body, dispatch, written, observe) => {
+                dispatch(); written(); observe(400);
+                throw Wire.Rejection(400, new Obj { ["message"] = body.ContainsKey("tools") ?
+                    "video_read is not supported" : "input_audio is not supported" });
+            });
+            Check.That(both.Visual == Report.Rejected && both.Standalone == Report.Rejected &&
+                both.Summary.Contains("video_read") && both.Summary.Contains("input_audio") &&
+                Json.Array(Json.Parse(both.Json), "diagnostics").Length == 2, "two separate refusals stay visible");
+            var badPair = Json.Parse(Offline.Scenario("bad-pair").Json);
+            trace = (Obj)Json.Array(badPair, "diagnostics").Single();
+            Check.That((bool)trace["completed"] && Json.Str(trace, "category") == "pairing",
+                "a complete stream does not imply the tool result validated");
+            int outputCount = 0;
+            var batch = Run((body, dispatch, written, observe) => {
+                dispatch(); written();
+                var input = Json.Array(body, "input").Cast<Obj>().ToArray();
+                if (input.Length == 1) {
+                    observe(200);
+                    var media = (Obj)Json.Array(input[0], "content")[1];
+                    var calls = new[] { "first_private_id", "second_private_id" }.Select(id => new Obj {
+                        ["type"] = "video_metadata_call", ["call_id"] = id,
+                        ["execution"] = "client", ["video_id"] = media["video_id"]
+                    }).ToArray();
+                    return new Obj { ["output"] = calls };
+                }
+                outputCount = input.Count(item => Json.Str(item, "type") == "video_metadata_call_output");
+                observe(400); throw Wire.Rejection(400, null);
+            });
+            var batchData = Json.Parse(batch.Json);
+            trace = (Obj)Json.Array(batchData, "diagnostics").Last();
+            Check.That(outputCount == 2 && (int)batchData["requests"] == 2 && (int)((Obj)batchData["evidence"])["pairedCalls"] == 0 &&
+                Json.Str(trace, "stage") == "tool_output" && trace["field"] == null && !batch.Json.Contains("private_id") &&
+                !batch.SafeDiagnostic.Contains("private_id"), "one generic failure for a batch; no invented attribution or successful pairing");
+        }
+
         static void SettingsAndPrivacy()
         {
             const string url = "https://probe.invalid/v1", model = "example-astra", key = "fixture-private";
@@ -126,8 +221,9 @@ namespace AstraProbe
             var settings = new Settings(null, "example-astra", null, 2, true);
             bool checkedAudio = false;
             var run = new Detection(settings, true, CancellationToken.None, null);
-            run.Execute(sample => (body, dispatched, written) => {
+            run.Execute(sample => (body, dispatched, written, observed) => {
                 dispatched(); written();
+                observed(200);
                 if (body.ContainsKey("tools")) throw new ProbeException("unsupported_video");
                 var req = Json.Parse(Json.Stringify(body));
                 var message = (Obj)Json.Array(req, "input").Single();
@@ -144,8 +240,18 @@ namespace AstraProbe
             var window = Desktop.CreateWindow();
             T Find<T>(string name) where T : FrameworkElement => (T)window.FindName(name);
             Check.That(Find<PasswordBox>("Key").Password.Length == 0 && Find<TextBox>("Endpoint").Text.Length == 0, "no prefilled secrets or host");
-            Check.That(!Find<Button>("Start").IsEnabled && !Find<Button>("Preview").IsEnabled, "disabled until ready");
+            Check.That(!Find<Button>("Start").IsEnabled && !Find<Button>("Preview").IsEnabled &&
+                !Find<Button>("Copy").IsEnabled, "disabled until ready");
             Check.That((int)Find<ComboBox>("Limit").SelectedItem == 6 && Find<CheckBox>("Audio").IsChecked == true, "default budget and audio");
+            var model = Find<TextBox>("Model");
+            var hint = Find<TextBlock>("ModelHint");
+            Check.That(model.Text == Probe.DefaultModel && hint.Text.Contains("GPT-6.3 Astra") &&
+                Find<TextBlock>("Introduction").Text.Contains("线路"), "explain the supported model and route before asking for credentials");
+            model.Text = "private-route-alias";
+            Check.That(hint.Text.Contains("映射") && !hint.Text.Contains(model.Text), "route aliases require a mapping check, not an identity verdict");
+            model.Text = "gpt-6.2-sol";
+            Check.That(hint.Text.Contains("不支持") && hint.Text.Contains("Sol"), "known Sol ID is not an Astra route test");
+            model.Text = Probe.DefaultModel;
             var view = (FrameworkElement)window.Content;
             view.SetValue(Control.BackgroundProperty, window.Background);
             // Pump the real startup/self-test handler without displaying a window
@@ -184,18 +290,23 @@ namespace AstraProbe
             Console.OutputEncoding = new UTF8Encoding(false);
             try
             {
-                WireTests.Run(); MediaTests.Run(); SettingsAndPrivacy(); AudioContract(); Flows(); Gui(args.Contains("--render"));
-                Console.WriteLine("PASS: {0} offline assertions; no model API contacted.", Check.Count);
-                if (args.Contains("--samples"))
+                WireTests.Run(); MediaTests.Run(); SettingsAndPrivacy(); AudioContract(); Flows(); FirstRejection();
+                DiagnosticBoundaries(); DiagnosticTests.Run(); Gui(args.Contains("--render"));
+                if (args.Contains("--samples") || args.Contains("--verify-samples"))
                 {
-                    Directory.CreateDirectory("docs/samples");
-                    foreach (string name in new[] { "full", "receipt", "refusal" })
+                    if (args.Contains("--samples")) Directory.CreateDirectory("docs/samples");
+                    foreach (string name in new[] { "full", "receipt", "refusal", "http-400" })
                     {
-                        var data = Json.Parse(Offline.Scenario(name).Json);
+                        var data = Json.Parse(Offline.Scenario(name, audio: name != "receipt").Json);
                         data["testedAt"] = "2026-01-01T00:00:00.0000000Z"; data["elapsedMs"] = 1234;
-                        File.WriteAllText("docs/samples/" + name + ".json", Json.Pretty(data) + "\n", new UTF8Encoding(false));
+                        string path = "docs/samples/" + name + ".json";
+                        string expected = Json.Pretty(data).Replace("\r\n", "\n") + "\n";
+                        if (args.Contains("--samples")) File.WriteAllText(path, expected, new UTF8Encoding(false));
+                        if (args.Contains("--verify-samples"))
+                            Check.That(File.ReadAllText(path).Replace("\r\n", "\n") == expected, "package only generated offline examples: " + name);
                     }
                 }
+                Console.WriteLine("PASS: {0} offline assertions; no model API contacted.", Check.Count);
                 return 0;
             }
             catch (Exception e) { Console.Error.WriteLine(e); return 1; }

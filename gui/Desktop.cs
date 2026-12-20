@@ -34,10 +34,23 @@ namespace AstraProbe
             }
         }
 
+        internal static string CopyStatus(Report report, Action<string> write)
+        {
+            try
+            {
+                write(report.SafeDiagnostic);
+                return "已复制脱敏诊断，不含接口地址和模型 ID。";
+            }
+            catch (Exception)
+            {
+                return "复制失败，请稍后重试。仍可预览和导出报告。";
+            }
+        }
+
         sealed class Session
         {
             readonly Window window;
-            readonly Button start, preview, local;
+            readonly Button start, preview, copy, local;
             readonly PasswordBox password;
             readonly TextBox endpoint, model;
             readonly ComboBox limit;
@@ -57,15 +70,24 @@ namespace AstraProbe
                 this.window = window;
                 endpoint = Get<TextBox>("Endpoint");
                 model = Get<TextBox>("Model");
-                password = Get<PasswordBox>("Key");
                 audio = Get<CheckBox>("Audio");
                 limit = Get<ComboBox>("Limit");
                 start = Get<Button>("Start");
                 local = Get<Button>("LocalCheck");
                 preview = Get<Button>("Preview");
+                copy = Get<Button>("Copy");
                 evidence = Get<Expander>("Evidence");
                 state = Get<TextBlock>("State");
                 summary = Get<TextBlock>("Summary");
+                Get<TextBlock>("VersionLabel").Text = "v" + Probe.Version + " 公开预览版";
+#if DESKTOP_FIXTURE
+                password = null;
+                DesktopFixture.Prepare(window);
+#else
+                model.Text = Probe.DefaultModel;
+                password = Get<PasswordBox>("Key");
+                password.PasswordChanged += (s, e) => Notice("FormError", null);
+#endif
                 for (int i = 1; i <= 12; i++) limit.Items.Add(i);
                 limit.SelectedItem = 6;
                 limit.SelectionChanged += (s, e) => UpdateBudget();
@@ -73,13 +95,21 @@ namespace AstraProbe
                 audio.Unchecked += (s, e) => UpdateBudget();
                 UpdateBudget();
                 endpoint.TextChanged += (s, e) => Edited();
-                model.TextChanged += (s, e) => Edited();
-                password.PasswordChanged += (s, e) => Notice("FormError", null);
+                var modelHint = Get<TextBlock>("ModelHint");
+                modelHint.Text = Probe.ModelHint(model.Text);
+                model.TextChanged += (s, e) => {
+                    modelHint.Text = Probe.ModelHint(model.Text);
+                    Edited();
+                };
                 start.TabIndex = 7;
                 start.Click += async (s, e) => await StartOrCancel();
-                local.Click += (s, e) => MessageBox.Show(window, localMessage, "离线自检 · 未调用 API",
-                    MessageBoxButton.OK, ready ? MessageBoxImage.Information : MessageBoxImage.Warning);
-                preview.Click += (s, e) => Export();
+                local.Click += async (s, e) => {
+                    await Task.Yield();
+                    if (!closing) MessageBox.Show(window, localMessage, "离线自检 · 未调用 API",
+                        MessageBoxButton.OK, ready ? MessageBoxImage.Information : MessageBoxImage.Warning);
+                };
+                copy.Click += (s, e) => CopyDiagnostic();
+                preview.Click += async (s, e) => { await Task.Yield(); Export(); };
                 window.Closing += Closing;
                 window.PreviewKeyDown += (s, e) => {
                     if (e.Key == Key.Escape && active != null) { Cancel(); e.Handled = true; }
@@ -115,7 +145,7 @@ namespace AstraProbe
             void Edited()
             {
                 Notice("FormError", null);
-                if (report != null) Get<TextBlock>("ResultTitle").Text = "上次检测结果";
+                if (report != null) Get<TextBlock>("ResultTitle").Text = "上次 API 线路检测结果";
             }
 
             void UpdateBudget()
@@ -147,7 +177,7 @@ namespace AstraProbe
                 if (!ready)
                 {
                     Get<StackPanel>("Fields").IsEnabled = false;
-                    password.Clear();
+                    password?.Clear();
                     state.Text = "离线自检失败";
                     summary.Text = localMessage + " 未发送 API 请求。";
                     Notice("FormError", localMessage);
@@ -157,7 +187,7 @@ namespace AstraProbe
             void Closing(object sender, CancelEventArgs e)
             {
                 closing = true;
-                password.Clear();
+                password?.Clear();
                 // Let the core finish cancellation and release its in-memory samples.
                 if (active != null) { e.Cancel = true; Cancel(); }
             }
@@ -167,8 +197,13 @@ namespace AstraProbe
                 if (active == null || active.IsCancellationRequested) return;
                 start.IsEnabled = false;
                 start.Content = "正在取消…";
+#if DESKTOP_FIXTURE
+                state.Text = "正在取消离线模拟";
+                summary.Text = "未联网，正在整理模拟结果。";
+#else
                 state.Text = "正在取消";
                 summary.Text = "不再发送新请求，正在整理已完成项目。";
+#endif
                 active.Cancel();
             }
 
@@ -177,6 +212,9 @@ namespace AstraProbe
                 if (active != null) { Cancel(); return; }
                 if (!ready || confirming || closing) return;
                 Notice("FormError", null);
+#if DESKTOP_FIXTURE
+                var settings = DesktopFixture.Options((int)limit.SelectedItem, audio.IsChecked == true);
+#else
                 Settings settings;
                 try
                 {
@@ -191,34 +229,54 @@ namespace AstraProbe
                     if (error.Code == "key") password.Focus();
                     return;
                 }
-                confirming = true;
                 password.Clear();
-                try { if (!Confirm(settings)) return; }
+#endif
+                confirming = true;
+                try
+                {
+                    // Finish the button invocation before entering a modal message loop.
+                    await Task.Yield();
+                    if (closing || !Confirm(settings)) return;
+                }
                 finally { confirming = false; }
                 if (closing) return;
 
+                var startLabel = start.Content;
                 var run = active = new CancellationTokenSource();
                 Get<StackPanel>("Fields").IsEnabled = false;
                 start.Content = "取消检测";
                 start.Background = Color("#AF3347");
                 Get<ProgressBar>("Progress").Visibility = Visibility.Visible;
-                Get<TextBlock>("ResultTitle").Text = "检测结果";
+                Get<TextBlock>("ResultTitle").Text = "API 线路检测结果";
                 Notice("ExportStatus", null);
-                preview.IsEnabled = evidence.IsEnabled = evidence.IsExpanded = false;
+                copy.IsEnabled = preview.IsEnabled = evidence.IsEnabled = evidence.IsExpanded = false;
                 report = null;
                 SetResults(null);
-                state.Text = "正在检测";
+                Get<ScrollViewer>("SummaryScroll").ScrollToTop();
+                Get<ScrollViewer>("EvidenceScroll").ScrollToTop();
+#if DESKTOP_FIXTURE
+                state.Text = "正在离线模拟";
+                summary.Text = "5 秒后模拟首个视频请求被拒。可点击取消检测。";
+#else
+                state.Text = "正在检测 API 线路";
                 summary.Text = "正在本机生成随机声画…";
+#endif
                 var progress = new Progress<string>(message => {
                     if (active == run && !run.IsCancellationRequested) summary.Text = message;
                 });
                 try
                 {
+#if DESKTOP_FIXTURE
+                    report = await Task.Run(() => DesktopFixture.Run(settings, run.Token, ((IProgress<string>)progress).Report));
+                    state.Text = "离线模拟 · " + settings.Model;
+#else
                     report = await Task.Run(() => Probe.Run(settings, run.Token, ((IProgress<string>)progress).Report));
-                    SetResults(report);
-                    state.Text = "本次结果 · " + settings.Model;
+                    state.Text = "本次线路请求 · " + settings.Model;
+#endif
                     summary.Text = report.Summary;
-                    preview.IsEnabled = evidence.IsEnabled = true;
+                    Get<ScrollViewer>("SummaryScroll").ScrollToTop();
+                    SetResults(report);
+                    copy.IsEnabled = preview.IsEnabled = evidence.IsEnabled = true;
                 }
                 catch (Exception error)
                 {
@@ -229,7 +287,7 @@ namespace AstraProbe
                 {
                     active = null;
                     run.Dispose();
-                    start.Content = "开始检测";
+                    start.Content = startLabel;
                     start.ClearValue(Control.BackgroundProperty);
                     start.IsEnabled = true;
                     Get<StackPanel>("Fields").IsEnabled = true;
@@ -275,8 +333,17 @@ namespace AstraProbe
                     body.Children.Add(new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap,
                         LineHeight = 22, Margin = new Thickness(0, 4, 0, 16), Foreground = Color("#405674") });
                 }
+#if DESKTOP_FIXTURE
+                Item("示例地址（不会访问）", DesktopFixture.Address);
+                Item("示例模型", target.Model);
+                Item("模拟项目", "视频画面和视频内声音：模拟第 1 次请求返回 HTTP 400。" +
+                    (target.Audio ? "\n已勾选独立音频，检查前序失败时的跳过原因。" : "\n本次不测独立音频。"));
+                Item("模拟请求总上限", $"最多 {target.Limit} 次。所有事件均在本机生成，不发送数据，不计费。");
+                return Dialog("确认离线模拟", "纯本地模拟 · 不联网，不计费", new ScrollViewer { Content = body,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, "确认并模拟", "返回修改", 570, 500);
+#else
                 Item("最终请求地址", target.Endpoint.AbsoluteUri);
-                Item("模型 ID", target.Model);
+                Item("线路使用的模型 ID 或别名", target.Model + "\n" + Probe.ModelHint(target.Model));
                 Item("测试项目与发送内容", "视频画面和视频内声音：按模型请求回传本机合成的 8 秒短片中的画面和英文数字口播，不预先上传整片。" +
                     (target.Audio ? "\n独立音频：在新上下文中另发两组随机英文数字口播。" : "\n本次不测独立音频。"));
                 Item("本次请求总上限", $"最多 {target.Limit} 次 API 请求。达到上限即停止，部分项目可能未完成。请求上限不是费用上限。");
@@ -284,8 +351,16 @@ namespace AstraProbe
                     CornerRadius = new CornerRadius(7), Child = new TextBlock { Foreground = Color("#754607"),
                     Text = "请求可能产生费用。临时密钥将用于以上地址的 Bearer 认证。请确认信任该地址；取消不能撤回已发送的数据。",
                     TextWrapping = TextWrapping.Wrap, LineHeight = 22 } });
-                return Dialog("确认联网检测", "请核对目标与本次预算", new ScrollViewer { Content = body,
+                return Dialog("确认联网检测", "请核对 API 线路与本次预算", new ScrollViewer { Content = body,
                     VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, "确认并联网", "返回修改", 570, 630);
+#endif
+            }
+
+            void CopyDiagnostic()
+            {
+                if (report == null || active != null || closing) return;
+                Notice("ExportStatus", CopyStatus(report, Clipboard.SetText));
+                Get<TextBlock>("ExportStatus").BringIntoView();
             }
 
             void Export()

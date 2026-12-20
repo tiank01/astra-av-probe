@@ -32,6 +32,9 @@ namespace AstraProbe
             finally { for (int i = 0; i < value.Length; i++) value[i] = '\0'; }
         }
 
+        internal static string FormatReport(Report report) => "API 线路检测结果\n" + report.Summary +
+            $"\n视频画面：{report.Visual}　视频内声音：{report.Spoken}　独立音频：{report.Standalone}\n" + report.Details;
+
         public static int Main(string[] args)
         {
             Console.OutputEncoding = new UTF8Encoding(false);
@@ -49,10 +52,12 @@ namespace AstraProbe
                     Console.WriteLine("联网检测只支持交互式终端，不接受管道输入或输出重定向。");
                     return 2;
                 }
+                Console.WriteLine("本次验证 API 线路能否使用 Astra 的原生音视频功能，不评测模型本身。");
                 string url = Prompt("HTTPS Base URL：");
                 var endpoint = Wire.Endpoint(url);
-                string model = Prompt("模型 ID [gpt-6.3-astra]：").Trim();
-                if (model == "") model = "gpt-6.3-astra";
+                string model = Prompt($"Astra 模型 ID 或线路别名 [{Probe.DefaultModel}]：").Trim();
+                if (model == "") model = Probe.DefaultModel;
+                Console.WriteLine(Probe.ModelHint(model));
                 string choice = Prompt("同时检测独立音频？[Y/n]：").Trim().ToLowerInvariant();
                 if (choice != "" && choice != "y" && choice != "n") return 2;
                 string rawLimit = Prompt("总请求上限 1–12 [6]：").Trim();
@@ -70,9 +75,7 @@ namespace AstraProbe
                     Report report;
                     try { report = Probe.Run(settings, cancel.Token, Console.WriteLine); }
                     finally { Console.CancelKeyPress -= handler; }
-                    Console.WriteLine($"\n视频画面：{report.Visual}　视频内声音：{report.Spoken}　独立音频：{report.Standalone}");
-                    Console.WriteLine(report.Summary);
-                    Console.WriteLine(report.Details);
+                    Console.WriteLine("\n" + FormatReport(report));
                     if (Prompt("输入 JSON 查看脱敏报告，回车退出：") == "JSON") Console.WriteLine(report.Json);
                     return Json.Str(Json.Parse(report.Json), "stopReason") == "complete" ? 0 : 1;
                 }

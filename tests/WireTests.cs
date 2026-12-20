@@ -38,8 +38,62 @@ namespace AstraProbe
             ["extra"] = "discard"
         };
 
+        static void Diagnostics()
+        {
+            foreach (int status in new[] { 400, 404, 422 })
+                foreach (string body in new[] { "", "<html>error</html>", "{", "{}", "{\"error\":\"echo\"}", "{\"error\":{\"type\":\"invalid_request_error\"}}" })
+                    Check.That(Wire.Rejection(status, Wire.ReadError(new Fragments(body))).Code == "http_error", "generic rejection stays unknown");
+            string json = Json.Stringify(new { error = new { message = "Unsupported tool: 'video_read'", param = "tools[0].type" } });
+            var refusal = Wire.Rejection(400, Wire.ReadError(new Fragments(json)));
+            Check.That(refusal.Code == "unsupported_video" && refusal.Field == "tools[0].type" && refusal.Feature == "video_read" && refusal.SseEvent == null, "safe HTTP field");
+            foreach (string feature in new[] { "input_video_reference", "input_audio" })
+            {
+                var content = Wire.Rejection(400, new Obj { ["param"] = "input[0].content[1].type", ["message"] = feature + " is not supported" });
+                Check.That(content.Field == "input[0].content[1].type" && content.Feature == feature, "distinguish content path and rejected input");
+            }
+            var replay = Wire.Rejection(400, new Obj { ["param"] = "type", ["message"] = "Unsupported type: video_read_call_output" });
+            Check.That(replay.Field == "type" && replay.Feature == "video_read_call_output", "identify rejected replay separately");
+            var conflict = Wire.Rejection(400, new Obj { ["param"] = "input[0].content[0].type", ["message"] = "input_audio is not supported" });
+            Check.That(conflict.Code == "parameter" && conflict.Feature == null, "text field cannot reject audio");
+            foreach (string message in new[] { "fps", "trace: compression was requested", "not sure about format", "https://test.invalid/format" })
+                Check.That(Wire.Rejection(400, new Obj { ["message"] = message }).Code == "http_error", "a field mention is not a parameter error");
+            var oversized = new Fragments(json.PadRight(32768) + "trailing garbage");
+            Check.That(Wire.ReadError(oversized) == null && oversized.Position == 32769, "never parse truncated error prefix");
+            foreach (string message in new[] { "video_read: unsupported compression value", "Unsupported input_audio.format", "Invalid fps for video_read",
+                "Unsupported type: input_text. Supported values are input_audio.", "Invalid value: foo. Allowed values: video_read, input_audio",
+                "Invalid value: video_read. Supported values are video_read and input_text.", "video_read is not supported with this compression" })
+                Check.That(Wire.Rejection(422, new Obj { ["message"] = message }).Code == "parameter", "field or enum, not media");
+            foreach (string message in new[] { "foo.video_read is not supported", "example: video_read is not supported", "unsupported video_read.format", "video_read is not supported; input_audio is not supported", "unsupportedvideo_read", "unsupported 'video_read`" })
+                Check.That(Wire.Rejection(400, new Obj { ["message"] = message }).Code != "unsupported_video", "no ambiguous feature match");
+            var badValue = new Obj { ["code"] = "unsupported_value", ["param"] = "video_read", ["message"] = "Invalid compression value" };
+            Check.That(Wire.Rejection(400, badValue).Code == "parameter", "value beats parent field");
+            badValue.Remove("message");
+            Check.That(Wire.Rejection(400, badValue).Code == "parameter", "value-only code does not authorize follow-up");
+            Check.That(Wire.Rejection(400, new Obj { ["message"] = "input_video_reference is not supported" }).Field == "input_video_reference", "feature from explicit statement");
+            Check.That(Wire.Rejection(400, new Obj { ["message"] = "Unsupported video_read" + new string(' ', 4100) }).Code == "http_error", "do not truncate into a refusal");
+            Check.That(Wire.Rejection(400, new Obj { ["param"] = "compression", ["message"] = "video_read is not supported" }).Code == "parameter", "conflicting field");
+            foreach (string code in new[] { "model_not_found", "model_not_allowed" })
+                Check.That(Wire.Rejection(404, new Obj { ["code"] = code }).Code == "model_access", "model evidence");
+            Check.That(Wire.Rejection(404, new Obj { ["code"] = "route_not_found" }).Code == "route", "route evidence");
+            const string echo = "sk-fixture\r\nhttps://private.invalid/C:/Users/demo";
+            var unknown = Wire.Rejection(0, new Obj { ["param"] = "compression." + echo, ["code"] = echo, ["message"] = echo }, echo);
+            Check.That(unknown.Field == null && unknown.SseEvent == null && !unknown.ToString().Contains("sk-fixture"), "no upstream echo");
+            foreach (string type in new[] { "error", "response.failed", "response.incomplete", "response.cancelled" })
+            {
+                try { Read(Packet(new { type, response = new { error = new { code = "invalid_value", param = "compression", message = echo } } })); }
+                catch (ProbeException ex)
+                {
+                    Check.That(ex.SseEvent == type && !ex.Message.Contains("sk-fixture") &&
+                        (type == "error" || type == "response.failed" ? ex.Code == "parameter" && ex.Field == "compression" : ex.Code == "incomplete"), "safe SSE event");
+                    continue;
+                }
+                Check.That(false, "expected SSE failure");
+            }
+        }
+
         public static void Run()
         {
+            Diagnostics();
             const string host = "https://probe.invalid";
             foreach (string root in new[] { "", "/", "/v1/", "/v1/responses", "/v1/responses/" })
                 Check.That(Wire.Endpoint(host + root).AbsoluteUri == host + "/v1/responses", "endpoint normalization");
@@ -53,7 +107,9 @@ namespace AstraProbe
             int attempts = 0;
             var endpoint = Wire.Endpoint(host);
             Action veto = () => { attempts++; throw new ProbeException("budget"); };
-            Check.Throws("budget", () => Wire.Send(endpoint, "fixture", new Obj(), CancellationToken.None, veto));
+            int? observed = null;
+            Check.Throws("budget", () => Wire.Send(endpoint, "fixture", new Obj(), CancellationToken.None, veto, null, status => observed = status));
+            Check.That(!observed.HasValue, "no invented HTTP response before dispatch");
             Check.That(attempts == 1, "a request is charged only once");
             Check.Throws("auth", () => Wire.Send(endpoint, "bad\r\nkey", new Obj(), CancellationToken.None, veto));
             Check.Throws("invalid_url", () => Wire.Send(Wire.Endpoint(host + "/fixture"), "fixture", new Obj(), CancellationToken.None, veto));

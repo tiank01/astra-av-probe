@@ -1,6 +1,7 @@
 {
-  "schemaVersion": "1.0",
-  "detectorVersion": "0.2.0",
+  "schemaVersion": "1.1",
+  "detectorVersion": "0.2.1",
+  "scope": "api-route",
   "testedAt": "2026-01-01T00:00:00.0000000Z",
   "model": "example-astra",
   "mode": "offline-simulation",
@@ -60,5 +61,48 @@
   },
   "stopReason": "complete",
   "videoError": null,
-  "standaloneError": null
+  "standaloneError": null,
+  "diagnostics": [
+    {
+      "request": 1,
+      "stage": "video_initial",
+      "bodyWritten": true,
+      "httpStatus": 200,
+      "completed": true,
+      "category": null,
+      "field": null,
+      "sseEvent": null
+    },
+    {
+      "request": 2,
+      "stage": "tool_output",
+      "bodyWritten": true,
+      "httpStatus": 200,
+      "completed": true,
+      "category": null,
+      "field": null,
+      "sseEvent": null
+    },
+    {
+      "request": 3,
+      "stage": "tool_output",
+      "bodyWritten": true,
+      "httpStatus": 200,
+      "completed": true,
+      "category": null,
+      "field": null,
+      "sseEvent": null
+    },
+    {
+      "request": 4,
+      "stage": "standalone_audio",
+      "bodyWritten": true,
+      "httpStatus": 200,
+      "completed": true,
+      "category": null,
+      "field": null,
+      "sseEvent": null
+    }
+  ],
+  "standaloneSkipReason": null
 }
