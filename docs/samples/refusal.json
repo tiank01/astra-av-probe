@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "1.0",
+  "detectorVersion": "0.2.0",
+  "testedAt": "2026-01-01T00:00:00.0000000Z",
+  "model": "example-astra",
+  "mode": "offline-simulation",
+  "transport": "responses-https-sse",
+  "videoMode": "client-exclusive",
+  "standaloneSelected": false,
+  "results": {
+    "visual": {
+      "status": "明确不支持",
+      "score": null
+    },
+    "spoken": {
+      "status": "明确不支持",
+      "score": null
+    },
+    "standalone": {
+      "status": "未测试",
+      "score": null
+    }
+  },
+  "evidence": {
+    "bodiesWritten": 1,
+    "completedResponses": 0,
+    "videoRequests": 1,
+    "declarationAccepted": false,
+    "videoComplete": false,
+    "metadataCalls": 0,
+    "metadataReturned": false,
+    "readCalls": 0,
+    "pairedCalls": 0,
+    "nonemptyResults": 0,
+    "frameCount": 0,
+    "frameSegments": [
+      false,
+      false
+    ],
+    "audioSegments": [
+      false,
+      false
+    ],
+    "audioRangesSeconds": [],
+    "standaloneAttempted": false,
+    "standaloneSent": false,
+    "standaloneComplete": false
+  },
+  "requests": 1,
+  "requestLimit": 6,
+  "elapsedMs": 1234,
+  "usage": {
+    "inputTokens": null,
+    "outputTokens": null
+  },
+  "stopReason": "unsupported_video",
+  "videoError": "unsupported_video",
+  "standaloneError": null
+}

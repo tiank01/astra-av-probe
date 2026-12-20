@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "1.0",
+  "detectorVersion": "0.2.0",
+  "testedAt": "2026-01-01T00:00:00.0000000Z",
+  "model": "example-astra",
+  "mode": "offline-simulation",
+  "transport": "responses-https-sse",
+  "videoMode": "client-exclusive",
+  "standaloneSelected": true,
+  "results": {
+    "visual": {
+      "status": "通过",
+      "score": 2
+    },
+    "spoken": {
+      "status": "通过",
+      "score": 2
+    },
+    "standalone": {
+      "status": "通过",
+      "score": 2
+    }
+  },
+  "evidence": {
+    "bodiesWritten": 4,
+    "completedResponses": 4,
+    "videoRequests": 3,
+    "declarationAccepted": true,
+    "videoComplete": true,
+    "metadataCalls": 1,
+    "metadataReturned": true,
+    "readCalls": 1,
+    "pairedCalls": 2,
+    "nonemptyResults": 2,
+    "frameCount": 8,
+    "frameSegments": [
+      true,
+      true
+    ],
+    "audioSegments": [
+      true,
+      true
+    ],
+    "audioRangesSeconds": [
+      [
+        0,
+        8
+      ]
+    ],
+    "standaloneAttempted": true,
+    "standaloneSent": true,
+    "standaloneComplete": true
+  },
+  "requests": 4,
+  "requestLimit": 6,
+  "elapsedMs": 1234,
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 28
+  },
+  "stopReason": "complete",
+  "videoError": null,
+  "standaloneError": null
+}

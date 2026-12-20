@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "1.0",
+  "detectorVersion": "0.2.0",
+  "testedAt": "2026-01-01T00:00:00.0000000Z",
+  "model": "example-astra",
+  "mode": "offline-simulation",
+  "transport": "responses-https-sse",
+  "videoMode": "client-exclusive",
+  "standaloneSelected": false,
+  "results": {
+    "visual": {
+      "status": "证据不足",
+      "score": 2
+    },
+    "spoken": {
+      "status": "证据不足",
+      "score": 2
+    },
+    "standalone": {
+      "status": "未测试",
+      "score": null
+    }
+  },
+  "evidence": {
+    "bodiesWritten": 2,
+    "completedResponses": 2,
+    "videoRequests": 2,
+    "declarationAccepted": true,
+    "videoComplete": true,
+    "metadataCalls": 0,
+    "metadataReturned": false,
+    "readCalls": 1,
+    "pairedCalls": 1,
+    "nonemptyResults": 0,
+    "frameCount": 0,
+    "frameSegments": [
+      false,
+      false
+    ],
+    "audioSegments": [
+      false,
+      false
+    ],
+    "audioRangesSeconds": [],
+    "standaloneAttempted": false,
+    "standaloneSent": false,
+    "standaloneComplete": false
+  },
+  "requests": 2,
+  "requestLimit": 6,
+  "elapsedMs": 1234,
+  "usage": {
+    "inputTokens": 50,
+    "outputTokens": 14
+  },
+  "stopReason": "complete",
+  "videoError": null,
+  "standaloneError": null
+}
