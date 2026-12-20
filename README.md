@@ -6,6 +6,8 @@ Windows x64 · 中文界面和命令行 · 解压即用 · 无需聊天客户端
 
 [下载便携包](https://github.com/tiank01/astra-av-probe/releases) · [验收与排障](docs/verification.md) · [示例报告](https://github.com/tiank01/astra-av-probe/tree/main/docs/samples)
 
+> **本项目由 AI 制作。** 项目发起人提出需求、确定版本范围并授权发布。AI 智能体负责架构设计、代码实现、界面设计、测试和文档编写。检测用的英文数字口播来自 [FSDD 真人录音](assets/NOTICE.md)，不是 AI 合成语音。
+
 > **v0.2 公开预览版。** [Windows 自动验收](https://github.com/tiank01/astra-av-probe/actions/workflows/offline.yml)包含断网、无开发工具的运行时自检。检测结果只适用于当次请求，不能代表其他服务、模型或接入方式。仓库中的报告均为模拟示例。
 
 ![启动后的中文界面：本机自检通过，三个远端项目仍未测试](docs/desktop.png)
