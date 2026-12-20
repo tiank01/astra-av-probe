@@ -20,6 +20,8 @@
 
 本机生成的短片由内存中的画面和音轨组成，分前后两段。画面数字和英文口播数字分别随机生成；独立音频使用另外两组口播，格式为 WAV。自检检查素材生成、解码和评分，不要求听到电脑扬声器放音。
 
+**自动验收覆盖什么？** [Windows CI](https://github.com/tiank01/astra-av-probe/actions/workflows/offline.yml) 在 Windows 上构建、加载 WPF 界面并执行离线回归，再将解压目录以只读方式挂载到断网的 [Windows Server Core / .NET Framework 运行时容器](https://github.com/microsoft/dotnet-framework-docker/blob/main/README.runtime.md)，检查没有开发工具和中文语音包的环境能否完成命令行自检。容器只验证运行时和打包依赖，不是 Windows 10/11 桌面的鼠标、键盘、缩放或安全软件兼容性测试。
+
 若程序打不开或自检失败，先核对系统版本、架构、包的完整性以及系统 .NET Framework 组件。安全软件拦截时先核实来源和校验值，不要关闭防护。记录失败步骤，暂不做收费测试。
 
 ## 2. 另行确认后验证真实线路
