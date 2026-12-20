@@ -21,12 +21,13 @@ try {
         '/deterministic+','/optimize+','/debug-','/warnaserror+','/codepage:65001')
     foreach ($ref in $references) { $common += "/reference:$fw\$ref.dll" }
     $core = @('src/Core.cs','src/Media.cs','src/Wire.cs','src/Probe.cs','src/Offline.cs','src/Report.cs')
-    $gui = @('gui/Desktop.cs','/resource:gui/Desktop.xaml,AstraProbe.Desktop.xaml')
+    $gui = @('gui/Desktop.cs','/resource:gui/Desktop.xaml,AstraProbe.Desktop.xaml',
+        '/win32icon:gui/AstraProbe.ico','/resource:gui/AstraProbe.ico,AstraProbe.ico')
     function Compile([string]$Name, [string]$Target, [string]$Entry, [string[]]$Sources) {
         & dotnet $csc @common "/target:$Target" "/main:AstraProbe.$Entry" "/out:$output/$Name.exe" @core @Sources
         if ($LASTEXITCODE -ne 0) { throw "Compilation failed: $Name" }
     }
-    Compile 'AstraProbe.Cli' 'exe' 'Cli' @('cli/Program.cs')
+    Compile 'AstraProbe.Cli' 'exe' 'Cli' @('cli/Program.cs','/win32icon:gui/AstraProbe.Cli.ico')
     Compile 'AstraProbe' 'winexe' 'Desktop' $gui
     if ($DesktopFixture) {
         # Only this separate test executable can show simulated reports in the desktop UI.
@@ -46,7 +47,7 @@ try {
         # an exported report, a stray credential file or unused build artifacts.
         Add-Type -AssemblyName System.IO.Compression
         Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $zip = Join-Path $PSScriptRoot 'dist\AstraProbe-v0.2.1-win-x64.zip'
+        $zip = Join-Path $PSScriptRoot 'dist\AstraProbe-v0.2.2-win-x64.zip'
         $handle = [IO.File]::Open($zip, [IO.FileMode]::Create)
         try {
             $archive = New-Object IO.Compression.ZipArchive($handle, [IO.Compression.ZipArchiveMode]::Create)

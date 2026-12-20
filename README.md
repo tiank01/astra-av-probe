@@ -4,11 +4,11 @@
 
 Windows x64 · 中文界面和命令行 · 解压即用 · 无需聊天客户端、插件、FFmpeg 或语音包
 
-[下载 v0.2.1 便携包](https://github.com/tiank01/astra-av-probe/releases/download/v0.2.1/AstraProbe-v0.2.1-win-x64.zip) · [发布说明与校验值](https://github.com/tiank01/astra-av-probe/releases/tag/v0.2.1) · [验收与排障](docs/verification.md) · [示例报告](docs/samples)
+[下载 v0.2.2 便携包](https://github.com/tiank01/astra-av-probe/releases/download/v0.2.2/AstraProbe-v0.2.2-win-x64.zip) · [发布说明与校验值](https://github.com/tiank01/astra-av-probe/releases/tag/v0.2.2) · [验收与排障](docs/verification.md) · [示例报告](docs/samples)
 
 > **本项目由 AI 制作。** 项目发起人提出需求、确定版本范围并授权发布。AI 智能体负责架构设计、代码实现、界面设计、测试和文档编写。检测用的英文数字口播来自 [FSDD 真人录音](assets/NOTICE.md)，不是 AI 合成语音。
 
-> **v0.2.1 公开预览版。** 新增逐请求诊断、独立音频跳过原因和「复制脱敏诊断」。[Windows 自动验收](https://github.com/tiank01/astra-av-probe/actions/workflows/offline.yml)包含断网、无开发工具的运行时自检。结论只适用于本次线路配置。随包报告均为模拟示例。
+> **v0.2.2 公开预览版。** 双栏下展开「技术证据与用量」时，明细在右栏内滚动，左侧的「开始检测」留在原位。新版简化了中文提示，两个程序都换上了四眼铁包金田园犬的微侧脸图标，带 `>_` 的是命令行版。判定规则和 JSON 1.1 格式不变。随包报告均为模拟示例。
 
 ![启动后的中文界面：本机自检通过，三个远端项目仍未测试](docs/desktop.png)
 
@@ -18,7 +18,7 @@ GPT-6.3 Astra 本身支持原生音视频；检测器验证的是**你填入的 
 
 ## 三分钟上手
 
-1. 在 Windows 10 22H2 或 Windows 11 x64 上，下载 `AstraProbe-v0.2.1-win-x64.zip`，对照发布页核对 SHA-256 后完整解压，不要选 GitHub 自动生成的源码包。请保留 `assets` 目录。使用系统 .NET Framework 4.8 或更高的 4.x 版本和 WPF。
+1. 在 Windows 10 22H2 或 Windows 11 x64 上，将便携包完整解压并保留 `assets` 目录。使用公开版本时，对照发布页核对 ZIP 的 SHA-256，不要选 GitHub 自动生成的源码包。需要系统 .NET Framework 4.8 或更高的 4.x 版本和 WPF。
 2. 双击 `AstraProbe.exe`。启动只在本机合成、解码和模拟判分，不需要密钥。**右上角“离线自检通过”不代表线路通过。**
 3. 如需实测，填写可信的 HTTPS Base URL、模型 ID 和临时 API Key。默认 ID 为 `gpt-6.3-astra`；如果线路用别名映射到 Astra，可填写该线路公布的别名。裸域名补 `/v1/responses`，有路径的根地址补 `/responses`，完整地址不会重复追加。不接受地址中的账户、查询参数、片段或重定向。
 4. 按需取消“另测独立音频”，展开请求上限可选 1–12 次（默认 6）。点击“开始检测”，仔细核对最终地址与发送范围，**确认后才联网，可能计费**。运行中可取消或按 Esc。
@@ -73,7 +73,9 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1 -Test 
 
 `dist` 包含两个程序、测试程序和按白名单生成的便携包。测试使用内存 SSE 流，不启动模拟服务器，不访问模型 API。源码中 `src/Probe.cs` 驱动循环，`Wire.cs` 负责传输与校验，`Media.cs` 生成与核验声画，`Report.cs` 统一判定，`Offline.cs` 提供模拟流。
 
-开发者可额外传入 `-DesktopFixture` 构建独立的 `dist/DesktopFixture.exe`。该窗口仅做离线交互验收，不使用密钥，不联网。确认后有 5 秒可以取消，随后模拟首个视频请求被拒。模拟程序不会放入便携包。
+开发者可额外传入 `-DesktopFixture` 构建独立的 `dist/DesktopFixture.exe`。该窗口仅做离线交互验收，不使用密钥，不联网。确认后有 5 秒可以取消。默认模拟首个视频请求被拒，勾选「模拟正常回传」可检查长明细。模拟程序不会放入便携包。
+
+图标以矢量路径绘制，已内嵌在程序中。仅在修改图案后，才需要用 `powershell.exe -NoProfile -STA -File .\gui\MakeIcons.ps1` 重新生成两份 ICO；正常构建不依赖图形工具。
 
 ## 许可
 

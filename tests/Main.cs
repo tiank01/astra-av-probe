@@ -235,10 +235,135 @@ namespace AstraProbe
             Check.That(checkedAudio, "independent inline WAV golden request, no nested chat input or uploaded file");
         }
 
+        static void Arrange(FrameworkElement view, Size size)
+        {
+            view.Measure(size);
+            view.Arrange(new Rect(size));
+            FlushLayout(view);
+        }
+
+        static void FlushLayout(FrameworkElement view)
+        {
+            view.UpdateLayout();
+            // ScrollViewer's offset changes and BringIntoView finish during a layout pass.
+            Dispatcher.CurrentDispatcher.Invoke(new Action(() => {}), DispatcherPriority.ApplicationIdle);
+            view.UpdateLayout();
+        }
+
+        static Rect BoundsIn(FrameworkElement element, FrameworkElement view) =>
+            element.TransformToAncestor(view).TransformBounds(new Rect(element.RenderSize));
+
+        // Compare in WPF DIPs, ignoring small differences from pixel rounding.
+        const double LayoutTolerance = 2;
+
+        static bool InViewport(FrameworkElement element, FrameworkElement view, Size size)
+        {
+            if (element.ActualWidth <= 0 || element.ActualHeight <= 0) return false;
+            var viewport = new Rect(size);
+            // Check nested clipping as well as the outer viewport, not just ActualHeight.
+            for (Visual visual = element; visual != view; visual = (Visual)VisualTreeHelper.GetParent(visual))
+            {
+                // IsVisible is false offscreen even when every ancestor participates in layout.
+                if (visual is UIElement item && item.Visibility != Visibility.Visible) return false;
+                var clip = VisualTreeHelper.GetClip(visual);
+                if (clip != null) viewport.Intersect(visual.TransformToAncestor(view).TransformBounds(clip.Bounds));
+            }
+            if (viewport.IsEmpty) return false;
+            viewport.Inflate(LayoutTolerance, LayoutTolerance);
+            return viewport.Contains(BoundsIn(element, view));
+        }
+
+        static void EvidenceLayout(Window window, FrameworkElement view, Size size)
+        {
+            T Find<T>(string name) where T : FrameworkElement => (T)window.FindName(name);
+            var start = Find<Button>("Start");
+            var copy = Find<Button>("Copy");
+            var preview = Find<Button>("Preview");
+            var evidence = Find<Expander>("Evidence");
+            var scroll = Find<ScrollViewer>("EvidenceScroll");
+            var details = Find<TextBlock>("Details");
+
+            // Supply long synthetic evidence directly to the real controls, without
+            // starting a detection, showing a dialog, or touching the clipboard.
+            evidence.IsEnabled = copy.IsEnabled = preview.IsEnabled = true;
+            details.Text = string.Join("\n", Enumerable.Range(1, 64).Select(i => "Offline evidence row " + i));
+            evidence.IsExpanded = false;
+            Arrange(view, size);
+            Check.That(InViewport(start, view, size), "Start is visible at the default size before expanding evidence");
+            var before = BoundsIn(start, view).TopLeft;
+            var header = Find<TextBlock>("EvidenceLabel");
+            var headerBefore = BoundsIn(header, view).TopLeft;
+            void AssertStable(string phase)
+            {
+                var current = BoundsIn(start, view).TopLeft;
+                Check.That((current - before).Length <= LayoutTolerance,
+                    $"default-size Start stays put {phase}: ({before.X:F1}, {before.Y:F1}) -> ({current.X:F1}, {current.Y:F1}) DIPs");
+                Check.That((BoundsIn(header, view).TopLeft - headerBefore).Length <= LayoutTolerance,
+                    "disclosure remains under the pointer " + phase);
+                Check.That(InViewport(start, view, size) && InViewport(copy, view, size) && InViewport(preview, view, size),
+                    "default-size bottom actions remain in the viewport " + phase);
+            }
+
+            evidence.IsExpanded = true;
+            Arrange(view, size);
+            AssertStable("after expanding evidence");
+            Check.That(InViewport(scroll, view, size) && scroll.ViewportHeight > 0 && scroll.ScrollableHeight > LayoutTolerance,
+                "long evidence has a visible viewport and overflows it");
+            var initialOffset = scroll.VerticalOffset;
+            var initialTop = BoundsIn(details, view).Top;
+            scroll.ScrollToBottom();
+            FlushLayout(view);
+            Check.That(scroll.VerticalOffset > initialOffset + LayoutTolerance &&
+                Math.Abs(scroll.VerticalOffset - scroll.ScrollableHeight) <= LayoutTolerance &&
+                BoundsIn(details, view).Top < initialTop - LayoutTolerance, "evidence content actually scrolls to the bottom");
+            AssertStable("while evidence is scrolled");
+
+            evidence.IsExpanded = false;
+            Arrange(view, size);
+            AssertStable("after collapsing evidence");
+
+            var rejected = Offline.Scenario("tool-type", audio: true);
+            Find<TextBlock>("Summary").Text = rejected.Summary;
+            details.Text = rejected.Details;
+            Find<TextBlock>("Visual").Text = rejected.Visual;
+            Find<TextBlock>("Spoken").Text = rejected.Spoken;
+            Find<Expander>("Budget").IsExpanded = true;
+            Arrange(view, size);
+            evidence.IsExpanded = true;
+            Arrange(view, size);
+            AssertStable("with a long rejection and both disclosures open");
+            var results = Find<ScrollViewer>("ResultsScroll");
+            Check.That(results.ScrollableHeight == 0 && results.ComputedVerticalScrollBarVisibility != Visibility.Visible,
+                "no unused outer scrollbar after expanding long failure details");
+
+            foreach (var compact in new[] { new Size(680, size.Height), new Size(size.Width, 430), new Size(680, 430) })
+            {
+                evidence.IsExpanded = true;
+                Arrange(view, compact);
+                string label = $"{compact.Width} × {compact.Height} DIP";
+                if (compact.Width < size.Width)
+                    Check.That(BoundsIn(start, view).Bottom <= BoundsIn(Find<TextBlock>("Visual"), view).Top + LayoutTolerance,
+                        label + ": results stack below the setup form");
+                void Reach(FrameworkElement target, string name = null)
+                {
+                    target.BringIntoView();
+                    FlushLayout(view);
+                    Check.That(InViewport(target, view, compact), label + ": " + (name ?? target.Name) + " can be brought into view");
+                }
+                Reach(start);
+                Reach(scroll, "evidence viewport");
+                Reach(copy);
+                Reach(preview);
+                Reach(start);
+            }
+        }
+
         static void Gui(bool render)
         {
             var window = Desktop.CreateWindow();
             T Find<T>(string name) where T : FrameworkElement => (T)window.FindName(name);
+            Check.That(window.Icon != null && ((BitmapSource)Find<Image>("Brand").Source).PixelWidth >= 128,
+                "embedded title bar and high-resolution header icons");
             Check.That(Find<PasswordBox>("Key").Password.Length == 0 && Find<TextBox>("Endpoint").Text.Length == 0, "no prefilled secrets or host");
             Check.That(!Find<Button>("Start").IsEnabled && !Find<Button>("Preview").IsEnabled &&
                 !Find<Button>("Copy").IsEnabled, "disabled until ready");
@@ -268,8 +393,9 @@ namespace AstraProbe
             cutoff.Stop();
             Check.That(Find<Button>("Start").IsEnabled && Find<TextBlock>("LocalState").Text == "离线自检通过", "startup completed offline");
             Check.That(Find<TextBlock>("Standalone").Text == "未测试" && !Find<Button>("Preview").IsEnabled, "simulation cannot become a live verdict");
+            // Nominal default client area in DIPs; don't depend on the current monitor work area.
             var size = new Size(1040, 716);
-            view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+            Arrange(view, size);
             Check.That(Find<Button>("Start").ActualWidth > 200 && Find<TextBlock>("Visual").ActualWidth > 0, "usable desktop layout");
             if (render)
             {
@@ -282,6 +408,10 @@ namespace AstraProbe
             Find<Button>("Start").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check.That(Find<TextBlock>("FormError").Text.Contains("HTTPS"), "clear inline validation, no dispatch");
             window.Close();
+
+            var layoutWindow = Desktop.CreateWindow();
+            EvidenceLayout(layoutWindow, (FrameworkElement)layoutWindow.Content, size);
+            layoutWindow.Close();
         }
 
         [STAThread]

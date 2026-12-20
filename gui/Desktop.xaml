@@ -15,7 +15,7 @@
       <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="16"/>
-      <Setter Property="Padding" Value="26,24"/>
+      <Setter Property="Padding" Value="24,18"/>
     </Style>
     <Style x:Key="Title" TargetType="TextBlock">
       <Setter Property="FontSize" Value="19"/>
@@ -97,7 +97,7 @@
       <Setter Property="FontSize" Value="15"/>
     </Style>
     <Style x:Key="Row" TargetType="Border">
-      <Setter Property="Padding" Value="0,12"/>
+      <Setter Property="Padding" Value="0,8"/>
       <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
       <Setter Property="BorderThickness" Value="0,0,0,1"/>
     </Style>
@@ -130,15 +130,76 @@
       <Setter Property="Foreground" Value="{StaticResource Muted}"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
+    <Style x:Key="Disclosure" TargetType="Expander">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Expander">
+            <DockPanel>
+              <ToggleButton x:Name="HeaderSite" DockPanel.Dock="Top" MinHeight="36" Cursor="Hand"
+                            FocusVisualStyle="{x:Null}" TabIndex="{TemplateBinding TabIndex}"
+                            Foreground="{TemplateBinding Foreground}" Content="{TemplateBinding Header}"
+                            IsChecked="{Binding IsExpanded,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Surface" Background="#F4F7FE" BorderBrush="Transparent"
+                            BorderThickness="2" CornerRadius="8" Padding="10,3">
+                      <DockPanel VerticalAlignment="Center">
+                        <Path x:Name="Arrow" DockPanel.Dock="Left" Data="M1 1 L6 6 11 1"
+                              Stroke="{StaticResource Accent}" StrokeThickness="2" StrokeLineJoin="Round"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,6,0"
+                              RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"/>
+                        <ContentPresenter VerticalAlignment="Center"/>
+                      </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <DataTrigger Binding="{Binding ExpandDirection,RelativeSource={RelativeSource AncestorType=Expander}}" Value="Up">
+                        <Setter TargetName="Arrow" Property="Data" Value="M1 6 L6 1 11 6"/>
+                      </DataTrigger>
+                      <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="Arrow" Property="RenderTransform">
+                          <Setter.Value><RotateTransform Angle="180"/></Setter.Value>
+                        </Setter>
+                      </Trigger>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Surface" Property="Background" Value="#E6EEFF"/>
+                      </Trigger>
+                      <Trigger Property="IsPressed" Value="True">
+                        <Setter TargetName="Surface" Property="Background" Value="#DCE7FF"/>
+                      </Trigger>
+                      <Trigger Property="IsKeyboardFocused" Value="True">
+                        <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                      </Trigger>
+                      <Trigger Property="IsEnabled" Value="False">
+                        <Setter TargetName="Surface" Property="Opacity" Value="0.62"/>
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+              <ContentPresenter x:Name="ExpandSite" Visibility="Collapsed"/>
+            </DockPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="ExpandDirection" Value="Up">
+                <Setter TargetName="HeaderSite" Property="DockPanel.Dock" Value="Bottom"/>
+              </Trigger>
+              <Trigger Property="IsExpanded" Value="True">
+                <Setter TargetName="ExpandSite" Property="Visibility" Value="Visible"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </Window.Resources>
   <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                 Focusable="False">
-    <Grid Margin="26,22,26,24" MaxWidth="1220">
+    <Grid Margin="26,16,26,18" MaxWidth="1220">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="*"/>
       </Grid.RowDefinitions>
-      <DockPanel Margin="1,0,1,22">
+      <DockPanel Margin="1,0,1,16">
         <Button x:Name="LocalCheck" DockPanel.Dock="Right" VerticalAlignment="Center"
                 Style="{StaticResource Button}" Padding="12,6" FontSize="13" IsEnabled="False"
                 ToolTip="查看本机自检说明" AutomationProperties.Name="查看离线自检结果">
@@ -149,19 +210,8 @@
                   Stroke="{Binding Foreground,ElementName=LocalCheck}"/>
           </StackPanel>
         </Button>
-        <Border DockPanel.Dock="Left" Height="49" Width="49" CornerRadius="14" Margin="0,0,14,0">
-          <Border.Background>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-              <GradientStop Color="#396EEE" Offset="0"/>
-              <GradientStop Color="#253FB2" Offset="1"/>
-            </LinearGradientBrush>
-          </Border.Background>
-          <Canvas Width="34" Height="34">
-            <Path Data="M3 15 V21 M10 10 V26 M17 5 V29 M24 14 V23 M31 16 V20"
-                  Stroke="White" StrokeThickness="3.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-            <Path Data="M28 0 Q28 6 34 6 Q28 6 28 12 Q28 6 22 6 Q28 6 28 0" Fill="#84F4DA"/>
-          </Canvas>
-        </Border>
+        <Image x:Name="Brand" DockPanel.Dock="Left" Height="60" Width="60" Margin="0,0,12,0"
+               RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="四眼铁包金田园犬"/>
         <StackPanel VerticalAlignment="Center">
           <WrapPanel>
             <TextBlock Text="Astra 原生音视频 API 线路检测器" FontSize="23" FontWeight="Bold" TextWrapping="Wrap"/>
@@ -169,7 +219,7 @@
               <TextBlock x:Name="VersionLabel" FontSize="12" Foreground="#475F87"/>
             </Border>
           </WrapPanel>
-          <TextBlock x:Name="Introduction" Style="{StaticResource Note}" Margin="0,4,12,0" Text="Astra 原生支持音视频。这里检测当前 API 线路能否接通这些能力。"/>
+          <TextBlock x:Name="Introduction" Style="{StaticResource Note}" Margin="0,4,12,0" Text="检查这条 API 线路能否接通 Astra 的原生视频和音频功能。"/>
         </StackPanel>
       </DockPanel>
       <Grid Grid.Row="1" x:Name="Columns">
@@ -183,14 +233,15 @@
         </Grid.RowDefinitions>
         <Border x:Name="SetupCard" Style="{StaticResource Card}" Margin="0,0,10,0">
           <DockPanel LastChildFill="True">
-            <StackPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
               <TextBlock x:Name="FormError" Foreground="#B02F39" TextWrapping="Wrap" Margin="0,0,0,10"
                          Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
               <Button x:Name="Start" IsEnabled="False" Style="{StaticResource Primary}" Height="46"
                       Content="开始检测" FontSize="16"/>
               <TextBlock x:Name="StartHint" Style="{StaticResource Note}" HorizontalAlignment="Center" Margin="0,10,0,0"
-                         Text="联网前需确认，API 请求可能产生费用。"/>
+                         Text="下一步确认后才联网，API 请求可能计费。"/>
             </StackPanel>
+            <ScrollViewer x:Name="SetupScroll" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel x:Name="Fields" VerticalAlignment="Top">
               <DockPanel Margin="0,0,0,14">
                 <TextBlock Style="{StaticResource Note}" DockPanel.Dock="Right" VerticalAlignment="Center" Text="HTTPS  ·  Responses"/>
@@ -214,7 +265,7 @@
                   </TextBlock.Style>
                 </TextBlock>
               </Grid>
-              <TextBlock x:Name="EndpointHint" Style="{StaticResource Note}" Margin="0,5,0,12" Text="可填接口根地址或完整的 /responses 地址。"/>
+              <TextBlock x:Name="EndpointHint" Style="{StaticResource Note}" Margin="0,5,0,12" Text="填写根地址，或以 /responses 结尾的完整地址。"/>
               <TextBlock Text="模型 ID 或线路别名" FontWeight="SemiBold"/>
               <TextBox x:Name="Model" Style="{StaticResource Field}" MaxLength="256" IsUndoEnabled="False"
                        AutomationProperties.Name="模型 ID" TabIndex="2"/>
@@ -231,7 +282,7 @@
               <Border Height="1" Background="{StaticResource Line}" Margin="0,16,0,13"/>
               <CheckBox x:Name="Audio" Content="另测独立音频" IsChecked="True" VerticalContentAlignment="Center"
                         Padding="6,0,0,0" Cursor="Hand" Foreground="{StaticResource Ink}" TabIndex="4"/>
-              <Expander x:Name="Budget" Margin="0,12,0,0" Foreground="{StaticResource Ink}" TabIndex="5">
+              <Expander x:Name="Budget" Style="{StaticResource Disclosure}" Margin="0,10,0,0" Foreground="{StaticResource Ink}" TabIndex="5">
                 <Expander.Header>
                   <TextBlock x:Name="LimitLabel" Text="请求总上限：6 次" Margin="4,0,0,0"/>
                 </Expander.Header>
@@ -242,11 +293,12 @@
                 </DockPanel>
               </Expander>
             </StackPanel>
+            </ScrollViewer>
           </DockPanel>
         </Border>
         <Border x:Name="ResultsCard" Grid.Column="1" Style="{StaticResource Card}" Margin="10,0,0,0">
           <DockPanel>
-            <StackPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
               <WrapPanel HorizontalAlignment="Right">
                 <Button x:Name="Copy" Style="{StaticResource Button}" Margin="0,0,10,0" IsEnabled="False"
                         Content="复制脱敏诊断" ToolTip="仅复制脱敏诊断，不含接口地址、模型 ID 或密钥。"/>
@@ -255,9 +307,30 @@
               <TextBlock x:Name="ExportStatus" Style="{StaticResource Note}" Margin="0,6,0,0" Visibility="Collapsed"
                          HorizontalAlignment="Right" AutomationProperties.LiveSetting="Polite"/>
             </StackPanel>
-            <StackPanel VerticalAlignment="Top">
+            <ScrollViewer x:Name="ResultsScroll" Focusable="False" HorizontalScrollBarVisibility="Disabled">
+              <!-- Auto can leave a disabled outer bar after the summary shrinks.
+                   Hidden still measures the full content on short windows. -->
+              <ScrollViewer.Style>
+                <Style TargetType="ScrollViewer">
+                  <Setter Property="VerticalScrollBarVisibility" Value="Visible"/>
+                  <Style.Triggers>
+                    <Trigger Property="ScrollableHeight" Value="0">
+                      <Setter Property="VerticalScrollBarVisibility" Value="Hidden"/>
+                    </Trigger>
+                  </Style.Triggers>
+                </Style>
+              </ScrollViewer.Style>
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+              </Grid.RowDefinitions>
               <TextBlock x:Name="ResultTitle" Style="{StaticResource Title}" Text="API 线路检测结果"/>
-              <Border x:Name="Overview" Background="#EFF4FF" CornerRadius="10" Padding="16,12" Margin="0,14,0,3">
+              <Border Grid.Row="1" x:Name="Overview" Background="#EFF4FF" CornerRadius="10" Padding="16,10" Margin="0,10,0,3">
                 <StackPanel>
                   <DockPanel>
                     <Path x:Name="Signal" DockPanel.Dock="Right" VerticalAlignment="Center" Stroke="#83A4ED"
@@ -269,13 +342,13 @@
                   <ScrollViewer x:Name="SummaryScroll" Margin="0,6,0,0" MaxHeight="147" VerticalScrollBarVisibility="Auto"
                                 HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="请求结果与建议">
                     <TextBlock x:Name="Summary" Style="{StaticResource Note}" LineHeight="21" Foreground="#334D76"
-                               Text="填写线路信息，确认后开始。离线自检只检查本机环境，不能证明 API 线路已接通。"/>
+                               Text="填写线路信息后，点击「开始检测」。&#10;离线自检只检查本机，尚未验证 API 线路。"/>
                   </ScrollViewer>
                   <ProgressBar x:Name="Progress" IsIndeterminate="True" Height="4" Visibility="Collapsed"
                                Margin="0,13,0,0" BorderThickness="0" Foreground="{StaticResource Accent}" Background="#D0DEFE"/>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource Row}">
+              <Border Grid.Row="2" Style="{StaticResource Row}">
                 <DockPanel>
                   <Border DockPanel.Dock="Right" Style="{StaticResource Badge}">
                     <TextBlock x:Name="Visual" Style="{StaticResource Result}"/>
@@ -285,11 +358,11 @@
                   </Border>
                   <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="视频画面" FontSize="15" FontWeight="SemiBold"/>
-                    <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="两段画面是否回传并识别正确"/>
+                    <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="回传两段画面，核对屏幕上的数字"/>
                   </StackPanel>
                 </DockPanel>
               </Border>
-              <Border Style="{StaticResource Row}">
+              <Border Grid.Row="3" Style="{StaticResource Row}">
                 <DockPanel>
                   <Border DockPanel.Dock="Right" Style="{StaticResource Badge}">
                     <TextBlock x:Name="Spoken" Style="{StaticResource Result}"/>
@@ -299,11 +372,11 @@
                   </Border>
                   <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="视频内声音" FontSize="15" FontWeight="SemiBold"/>
-                    <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="两段音轨是否回传并听对口播"/>
+                    <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="回传两段音轨，核对视频里读出的数字"/>
                   </StackPanel>
                 </DockPanel>
               </Border>
-              <Border Style="{StaticResource Row}">
+              <Border Grid.Row="4" Style="{StaticResource Row}">
                 <DockPanel>
                   <Border DockPanel.Dock="Right" Style="{StaticResource Badge}">
                     <TextBlock x:Name="Standalone" Style="{StaticResource Result}"/>
@@ -313,22 +386,23 @@
                   </Border>
                   <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="独立音频" FontSize="15" FontWeight="SemiBold"/>
-                    <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="在新上下文中单独识别两组口播"/>
+                    <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="单独发送录音，核对两组新数字"/>
                   </StackPanel>
                 </DockPanel>
               </Border>
-              <Expander x:Name="Evidence" IsEnabled="False" Margin="0,14,0,0" Foreground="{StaticResource Ink}">
+              <Expander Grid.Row="5" x:Name="Evidence" Style="{StaticResource Disclosure}" IsEnabled="False" Margin="0,10,0,0" Foreground="{StaticResource Ink}">
                 <Expander.Header>
-                  <TextBlock Text="技术证据与用量" Margin="4,0,0,0"/>
+                  <TextBlock x:Name="EvidenceLabel" Text="技术证据与用量" Margin="4,0,0,0"/>
                 </Expander.Header>
-                <Border Margin="0,12,0,0" Background="#F5F7FB" Padding="14" CornerRadius="8">
-                  <ScrollViewer x:Name="EvidenceScroll" MaxHeight="242" VerticalScrollBarVisibility="Auto"
+                <Border Margin="0,4" Background="#F5F7FB" Padding="12,7" CornerRadius="8">
+                  <ScrollViewer x:Name="EvidenceScroll" VerticalScrollBarVisibility="Auto"
                                 HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="技术证据与用量明细">
                     <TextBlock x:Name="Details" Style="{StaticResource Note}" LineHeight="22"/>
                   </ScrollViewer>
                 </Border>
               </Expander>
-            </StackPanel>
+            </Grid>
+            </ScrollViewer>
           </DockPanel>
         </Border>
       </Grid>

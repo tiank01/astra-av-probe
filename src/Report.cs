@@ -35,7 +35,7 @@ namespace AstraProbe
         }
 
         internal string Detail() => Location() + " · " + (BodyWritten ? "已写入正文" : "未确认写入") +
-            (Completed ? " · 已确认完整终态" : " · 未确认完整终态") + (Category == null ? "" : " · " + Category);
+            (Completed ? " · 响应已完整结束" : " · 未确认响应完整结束") + (Category == null ? "" : " · " + Category);
     }
 
     // Whitelist, not a redacted copy of a request. No URL, credentials, call IDs,
@@ -139,7 +139,7 @@ namespace AstraProbe
             if (code == "complete")
             {
                 bool verified = Visual == Pass && Spoken == Pass && (!e.AudioSelected || Standalone == Pass);
-                lines.Add(verified ? "本次 API 线路所选项目均验证通过。" : "线路请求已完成，请查看各项回传证据。");
+                lines.Add(verified ? "这条线路通过了所有已选项目的检测。" : "线路请求已完成，请查看各项检测结果。");
             }
             else if (!e.Traces.Any(t => t.Category == code) && skip != code)
                 lines.Add(ProbeException.Describe(code));
@@ -164,7 +164,7 @@ namespace AstraProbe
             if (e.VideoComplete && e.Reads == 0) note = p.Metadata ? "只回传了元数据，不能证明读到了声画。" : "请求被接受，但没有原生声画读取。";
             else if (e.VideoComplete && (!p.Frames.All(v => v) || !p.Sound.All(v => v))) note = "两段声画证据不齐，即使答对也不能判为通过。";
             else if (Visual == Fail || Spoken == Fail || Standalone == Fail) note = "答题有误不等于线路不支持该能力。";
-            else if (Visual == Unknown && Spoken == Unknown) note = "证据不足，画面和视频内声音均未完成端到端验证。";
+            else if (Visual == Unknown && Spoken == Unknown) note = "证据不足，无法确认这条线路能否传递视频画面和声音。";
             else if (Visual == Unknown || Spoken == Unknown || Standalone == Unknown) note = "回传证据或识别结果不足，无法确认该项线路是否可用。";
             var stats = $"请求尝试 {e.Requests}/{e.Limit} · 耗时 {e.ElapsedMs / 1000.0:0.0} 秒 · Token 输入 {Tokens(e.Input)} / 输出 {Tokens(e.Output)}";
             string skip = SkipReason(e);

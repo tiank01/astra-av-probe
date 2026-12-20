@@ -1,8 +1,8 @@
-# Astra 原生音视频 API 线路检测器 v0.2.1｜验收与排障
+# Astra 原生音视频 API 线路检测器 v0.2.2｜验收与排障
 
 **只想确认程序能用？做第一节即可，不需要密钥，也不会产生 API 费用。** 离线自检用的是模拟响应，不能证明任何真实线路支持音视频。以下是验收步骤，不是已通过的测试记录。
 
-本文面向 **[v0.2.1 公开预览版](https://github.com/tiank01/astra-av-probe/releases/tag/v0.2.1)**。旧版 v0.2.0 没有逐请求诊断、跳过原因字段或复制脱敏诊断按钮，不适用相关新项检查。
+本文面向 **[v0.2.2 公开预览版](https://github.com/tiank01/astra-av-probe/releases/tag/v0.2.2)**。本版更新了图标、中文提示和双栏布局，沿用 v0.2.1 的分项判定及报告格式。
 
 **检测对象是 API 线路，不是 Astra 模型。** GPT-6.3 Astra 本身支持原生音视频；本工具验证所填线路能否端到端接通。按 2026-12-20 的 OpenAI [Responses 视频指南](https://developers.openai.com/api/docs/guides/tools-video-understanding.md)和[音频指南](https://developers.openai.com/api/docs/guides/audio-understanding.md)，目前只有 GPT-6.3 Astra 支持各自所述能力。[GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol.md)不支持音视频输入；[GPT Live 1.2](https://developers.openai.com/api/docs/models/gpt-live-1.2.md)的摄像头视频属于另一个 Live API，不是本工具验证的 Responses 视频文件工具。
 
@@ -10,7 +10,7 @@
 
 建议分别在 Windows 10 22H2 x64、Windows 11 x64 的新系统或虚拟机快照上执行，分开记录结果。使用普通用户账户和系统自带的 .NET Framework 4.8 或更高的 4.x 版本（含 WPF）。不安装开发工具、聊天客户端、插件或中文语音包。
 
-- [ ] 下载发布页的 `AstraProbe-v0.2.1-win-x64.zip`，在压缩包所在目录用 PowerShell 执行 `Get-FileHash -Algorithm SHA256 .\AstraProbe-v0.2.1-win-x64.zip`，与发布页的 SHA-256 对照。不一致就停止。
+- [ ] 下载 `AstraProbe-v0.2.2-win-x64.zip`，在压缩包所在目录执行 `Get-FileHash -Algorithm SHA256 .\AstraProbe-v0.2.2-win-x64.zip`，与 v0.2.2 发布页的 SHA-256 对照。不一致就停止。
 - [ ] 断开网络，完整解压到空目录，不要直接从压缩包运行。双击 `AstraProbe.exe`，留空密钥，等待启动自检。应看到本机自检结果，不应出现真实线路已通过的结论。
 - [ ] 关闭窗口，在解压目录打开 PowerShell，依次运行：
 
@@ -22,6 +22,8 @@
   应能在断网状态下完成，输出明确标为自检或模拟，成功退出码为 `0`。模拟中的拒绝、断流等是用来检查判定逻辑的反例；以**自检总结果**判断程序是否正常。
 - [ ] 重新打开窗口，检查未保存密钥。未主动导出时，解压目录不应多出检测报告、临时样片或答案文件。
 - [ ] 单独记录真实窗口交互：检查独立音频勾选、共享请求上限和确认页返回；有报告时检查证据展开、预览、主动复制、另存或取消导出。真线路的运行中取消及收费范围见第二节；不得为了这项检查绕过确认。未做的交互写「未测试」，不以离屏布局或容器通过代替。
+- [ ] 核对两个 EXE 的微侧脸图标，命令行版右下角应有 `>_`。缩矮时应能分别滚动左右栏，缩窄时改为单列、整页滚动。
+- [ ] 仅限源码验收：用 `-DesktopFixture` 构建独立模拟窗口（不在便携包中），分别检查正常回传和 HTTP 400。默认双栏下展开「技术证据与用量」、滚到底、收起。左侧主按钮、展开开关和报告按钮应保持原位，右栏不应多出空滚动条。
 
 本机生成的短片由内存中的画面和音轨组成，分前后两段。画面数字和英文口播数字分别随机生成；独立音频使用另外两组口播，格式为 WAV。自检检查素材生成、解码和评分，不要求听到电脑扬声器放音。
 

@@ -10,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 
 namespace AstraProbe
@@ -29,6 +30,12 @@ namespace AstraProbe
             using (var stream = typeof(Desktop).Assembly.GetManifestResourceStream("AstraProbe.Desktop.xaml"))
             {
                 var window = (Window)XamlReader.Load(stream);
+                using (var icon = typeof(Desktop).Assembly.GetManifestResourceStream("AstraProbe.ico"))
+                {
+                    var frames = new IconBitmapDecoder(icon, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames;
+                    window.Icon = frames[0];
+                    ((Image)window.FindName("Brand")).Source = frames[frames.Count - 1];
+                }
                 new Session(window);
                 return window;
             }
@@ -47,6 +54,19 @@ namespace AstraProbe
             }
         }
 
+        // ResultsScroll measures its child with infinite height. Ask only for a few
+        // lines there; Grid arranges this presenter to fill the remaining star row.
+        sealed class EvidenceViewport : Decorator
+        {
+            public bool SingleColumn { get; set; }
+
+            protected override Size MeasureOverride(Size available)
+            {
+                if (double.IsInfinity(available.Height)) available.Height = SingleColumn ? 242 : 66;
+                return base.MeasureOverride(available);
+            }
+        }
+
         sealed class Session
         {
             readonly Window window;
@@ -56,6 +76,7 @@ namespace AstraProbe
             readonly ComboBox limit;
             readonly CheckBox audio;
             readonly Expander evidence;
+            readonly EvidenceViewport viewport = new EvidenceViewport();
             readonly TextBlock state, summary;
             string localMessage;
             bool ready, closing, confirming;
@@ -82,7 +103,7 @@ namespace AstraProbe
                 Get<TextBlock>("VersionLabel").Text = "v" + Probe.Version + " 公开预览版";
 #if DESKTOP_FIXTURE
                 password = null;
-                DesktopFixture.Prepare(window);
+                DesktopFixture.Prepare(window, Edited);
 #else
                 model.Text = Probe.DefaultModel;
                 password = Get<PasswordBox>("Key");
@@ -117,14 +138,29 @@ namespace AstraProbe
                 var area = SystemParameters.WorkArea;
                 window.Width = Math.Min(window.Width, area.Width - 12);
                 window.Height = Math.Min(window.Height, area.Height - 12);
-                window.SizeChanged += (s, e) => Layout();
+                var page = Get<ScrollViewer>("Page");
+                var body = (Border)evidence.Content;
+                var details = body.Child;
+                body.Child = null;
+                viewport.Child = details;
+                body.Child = viewport;
+                page.SizeChanged += (s, e) => Layout();
+                page.PreviewMouseWheel += ScrollUnderPointer;
+                evidence.Expanded += (s, e) => {
+                    Layout();
+                    Get<ScrollViewer>("EvidenceScroll").BringIntoView();
+                };
+                evidence.Collapsed += (s, e) => Layout();
+                Get<Expander>("Budget").Expanded += (s, e) => limit.BringIntoView();
                 Layout();
                 window.Loaded += Loaded;
             }
 
             void Layout()
             {
-                bool narrow = (window.ActualWidth > 0 ? window.ActualWidth : window.Width) < 890;
+                var page = Get<ScrollViewer>("Page");
+                bool narrow = page.ActualWidth > 0 ? page.ActualWidth < 874 : window.Width < 890;
+                page.VerticalScrollBarVisibility = narrow ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
                 var setup = Get<Border>("SetupCard");
                 var results = Get<Border>("ResultsCard");
                 Grid.SetColumnSpan(setup, narrow ? 2 : 1);
@@ -133,6 +169,36 @@ namespace AstraProbe
                 Grid.SetRow(results, narrow ? 1 : 0);
                 setup.Margin = narrow ? new Thickness(0, 0, 0, 18) : new Thickness(0, 0, 10, 0);
                 results.Margin = narrow ? new Thickness(0) : new Thickness(10, 0, 0, 0);
+
+                // In a single column the page owns scrolling. In two columns each
+                // card has its own overflow path, with actions outside the scroller.
+                var rows = ((Grid)Get<ScrollViewer>("ResultsScroll").Content).RowDefinitions;
+                // Keep the disclosure under the pointer while the details open above it.
+                evidence.ExpandDirection = narrow ? ExpandDirection.Down : ExpandDirection.Up;
+                bool fillDetails = !narrow && evidence.IsExpanded;
+                var star = new GridLength(1, GridUnitType.Star);
+                for (int i = 2; i <= 4; i++) rows[i].Height = fillDetails || narrow ? GridLength.Auto : star;
+                rows[5].Height = fillDetails ? star : GridLength.Auto;
+                Get<ScrollViewer>("SummaryScroll").MaxHeight = fillDetails ? 84 : 147;
+                if (viewport.SingleColumn == narrow) return;
+                viewport.SingleColumn = narrow;
+                viewport.InvalidateMeasure();
+            }
+
+            // WPF ScrollViewer consumes wheel events even at its boundary. Prefer
+            // the innermost pane that can still move, then its card or the page.
+            void ScrollUnderPointer(object sender, MouseWheelEventArgs e)
+            {
+                foreach (var name in new[] { "EvidenceScroll", "SummaryScroll", "ResultsScroll", "SetupScroll", "Page" })
+                {
+                    var pane = Get<ScrollViewer>(name);
+                    if (!pane.IsMouseOver || (e.Delta > 0 ? pane.VerticalOffset <= 0 : pane.VerticalOffset >= pane.ScrollableHeight)) continue;
+                    pane.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) {
+                        RoutedEvent = Mouse.MouseWheelEvent
+                    });
+                    e.Handled = true;
+                    break;
+                }
             }
 
             void Notice(string name, string text)
@@ -153,8 +219,8 @@ namespace AstraProbe
                 Edited();
                 Get<TextBlock>("LimitLabel").Text = $"请求总上限：{limit.SelectedItem} 次";
                 Get<TextBlock>("BudgetHint").Text = audio.IsChecked == true
-                    ? "视频与独立音频共用。上限过低时，可能来不及测试独立音频。"
-                    : "达到上限即停止。视频读取和回传通常需要多次请求。";
+                    ? "视频和独立音频共用上限。若视频用完请求次数，将跳过独立音频。"
+                    : "视频通常需要多次请求。达到上限后，检测会停止。";
             }
 
             async void Loaded(object sender, RoutedEventArgs e)
@@ -256,7 +322,7 @@ namespace AstraProbe
                 Get<ScrollViewer>("EvidenceScroll").ScrollToTop();
 #if DESKTOP_FIXTURE
                 state.Text = "正在离线模拟";
-                summary.Text = "5 秒后模拟首个视频请求被拒。可点击取消检测。";
+                summary.Text = "5 秒后生成模拟结果。可点击「取消检测」。";
 #else
                 state.Text = "正在检测 API 线路";
                 summary.Text = "正在本机生成随机声画…";
@@ -271,7 +337,7 @@ namespace AstraProbe
                     state.Text = "离线模拟 · " + settings.Model;
 #else
                     report = await Task.Run(() => Probe.Run(settings, run.Token, ((IProgress<string>)progress).Report));
-                    state.Text = "本次线路请求 · " + settings.Model;
+                    state.Text = "本次检测 · " + settings.Model;
 #endif
                     summary.Text = report.Summary;
                     Get<ScrollViewer>("SummaryScroll").ScrollToTop();
@@ -336,22 +402,22 @@ namespace AstraProbe
 #if DESKTOP_FIXTURE
                 Item("示例地址（不会访问）", DesktopFixture.Address);
                 Item("示例模型", target.Model);
-                Item("模拟项目", "视频画面和视频内声音：模拟第 1 次请求返回 HTTP 400。" +
-                    (target.Audio ? "\n已勾选独立音频，检查前序失败时的跳过原因。" : "\n本次不测独立音频。"));
+                Item("模拟项目", (DesktopFixture.Full ? "模拟正常回传视频画面和声音。" : "模拟第 1 次视频请求返回 HTTP 400。") +
+                    (target.Audio ? "\n已勾选独立音频。" : "\n本次不测独立音频。"));
                 Item("模拟请求总上限", $"最多 {target.Limit} 次。所有事件均在本机生成，不发送数据，不计费。");
                 return Dialog("确认离线模拟", "纯本地模拟 · 不联网，不计费", new ScrollViewer { Content = body,
                     VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, "确认并模拟", "返回修改", 570, 500);
 #else
                 Item("最终请求地址", target.Endpoint.AbsoluteUri);
                 Item("线路使用的模型 ID 或别名", target.Model + "\n" + Probe.ModelHint(target.Model));
-                Item("测试项目与发送内容", "视频画面和视频内声音：按模型请求回传本机合成的 8 秒短片中的画面和英文数字口播，不预先上传整片。" +
-                    (target.Audio ? "\n独立音频：在新上下文中另发两组随机英文数字口播。" : "\n本次不测独立音频。"));
-                Item("本次请求总上限", $"最多 {target.Limit} 次 API 请求。达到上限即停止，部分项目可能未完成。请求上限不是费用上限。");
+                Item("将发送的测试内容", "视频：在本机生成 8 秒短片，按需回传画面和英文数字口播，不预先上传整片。" +
+                    (target.Audio ? "\n独立音频：另开一次会话，发送两组新的英文数字录音。" : "\n本次不测独立音频。"));
+                Item("本次请求总上限", $"最多发起 {target.Limit} 次 API 请求。达到上限即停止，部分项目可能未测。请求上限不是费用上限。");
                 body.Children.Add(new Border { Background = Color("#FFF2D9"), Padding = new Thickness(14, 12, 14, 12),
                     CornerRadius = new CornerRadius(7), Child = new TextBlock { Foreground = Color("#754607"),
-                    Text = "请求可能产生费用。临时密钥将用于以上地址的 Bearer 认证。请确认信任该地址；取消不能撤回已发送的数据。",
+                    Text = "请求可能产生费用。临时密钥会发送到上方地址用于 Bearer 认证，请确认该地址可信。取消检测无法撤回已发送的数据。",
                     TextWrapping = TextWrapping.Wrap, LineHeight = 22 } });
-                return Dialog("确认联网检测", "请核对 API 线路与本次预算", new ScrollViewer { Content = body,
+                return Dialog("确认联网检测", "请核对线路、发送内容和请求上限", new ScrollViewer { Content = body,
                     VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, "确认并联网", "返回修改", 570, 630);
 #endif
             }
@@ -394,7 +460,7 @@ namespace AstraProbe
             bool Dialog(string title, string note, FrameworkElement body, string action, string dismiss, double width, double height)
             {
                 var area = SystemParameters.WorkArea;
-                var dialog = new Window { Title = title, Owner = window, ShowInTaskbar = false,
+                var dialog = new Window { Title = title, Owner = window, Icon = window.Icon, ShowInTaskbar = false,
                     WindowStartupLocation = WindowStartupLocation.CenterOwner, Width = Math.Min(width, area.Width - 16),
                     Height = Math.Min(height, area.Height - 16), MinWidth = 430, MinHeight = 320,
                     FontFamily = window.FontFamily, FontSize = window.FontSize, Foreground = window.Foreground,

@@ -22,7 +22,7 @@ namespace AstraProbe
                        Equals(evidence["completedResponses"], rows.Count(x => Equals(x["completed"], true))), label + " trace counters agree");
             Check.That(report.Visual == visual && report.Spoken == spoken && report.Standalone == audio &&
                        Equals(data["stopReason"], stop) && Equals(data["standaloneSkipReason"], skip), label + " verdicts/stop/skip");
-            Check.That(Json.Str(data, "schemaVersion") == "1.1" && Json.Str(data, "detectorVersion") == "0.2.1" &&
+            Check.That(Json.Str(data, "schemaVersion") == "1.1" && Json.Str(data, "detectorVersion") == Probe.Version &&
                        Json.Str(data, "mode") == "offline-simulation", label + " schema and simulation version");
             var results = (Obj)data["results"];
             Check.That(Json.Str((Obj)results["visual"], "status") == visual && Json.Str((Obj)results["spoken"], "status") == spoken &&

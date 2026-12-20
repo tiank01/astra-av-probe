@@ -11,7 +11,7 @@ namespace AstraProbe
 {
     public static class Probe
     {
-        public const string Version = "0.2.1";
+        public const string Version = "0.2.2";
         public const string DefaultModel = "gpt-6.3-astra";
 
         // An ID routes the request; an alias is not evidence about the backend model.
@@ -20,7 +20,7 @@ namespace AstraProbe
         {
             string id = (model ?? "").Trim();
             if (id == "" || string.Equals(id, DefaultModel, StringComparison.OrdinalIgnoreCase))
-                return "Responses 原生视频目前仅支持 GPT-6.3 Astra。";
+                return "请使用 GPT-6.3 Astra 或指向它的线路别名。";
             if (string.Equals(id, "gpt-6.2-sol", StringComparison.OrdinalIgnoreCase))
                 return "GPT-6.2 Sol 不支持原生音视频，请改用 GPT-6.3 Astra。";
             return "若使用线路别名，请确认它映射到 GPT-6.3 Astra。";

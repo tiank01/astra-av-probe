@@ -6,8 +6,9 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using Obj = System.Collections.Generic.Dictionary<string, object>;
 
-[assembly: AssemblyVersion("0.2.1.0")]
-[assembly: AssemblyFileVersion("0.2.1.0")]
+[assembly: AssemblyVersion("0.2.2.0")]
+[assembly: AssemblyFileVersion("0.2.2.0")]
+[assembly: AssemblyInformationalVersion(AstraProbe.Probe.Version)]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyProduct("Astra 原生音视频 API 线路检测器")]
 [assembly: AssemblyCopyright("Astra Probe contributors")]

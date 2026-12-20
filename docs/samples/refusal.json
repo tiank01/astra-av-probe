@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.1",
-  "detectorVersion": "0.2.1",
+  "detectorVersion": "0.2.2",
   "scope": "api-route",
   "testedAt": "2026-01-01T00:00:00.0000000Z",
   "model": "example-astra",
